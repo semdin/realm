@@ -27926,6 +27926,9 @@
     {"center":[-843.36,154.58,987.71],"half":[0.75,0.83,0.56],"note":"rock_moss_b2 rock 423","obstacle":true,"yaw_deg":67.62},
     {"center":[-352.31,143.1,993.05],"half":[0.81,0.89,0.61],"note":"rock_moss_b2 rock 424","obstacle":true,"yaw_deg":227.5},
     {"center":[-80.47,124.6,992.13],"half":[1.18,1.23,0.89],"note":"rock_moss_b2 rock 425","obstacle":true,"yaw_deg":301.68},
-    {"center":[-39.29,119.57,986.86],"half":[0.97,1.03,0.73],"note":"rock_moss_b2 rock 426","obstacle":true,"yaw_deg":133.6}
+    {"center":[-39.29,119.57,986.86],"half":[0.97,1.03,0.73],"note":"rock_moss_b2 rock 426","obstacle":true,"yaw_deg":133.6},
+    {"center":[897.25,139.3,879.9],"half":[0.65,2.4,0.85],"note":"barrow mouth stone west","obstacle":true,"yaw_deg":-4.0},
+    {"center":[902.75,139.3,879.9],"half":[0.65,2.4,0.85],"note":"barrow mouth stone east","obstacle":true,"yaw_deg":4.0},
+    {"center":[900.0,138.6,876.7],"half":[4.8,2.6,2.4],"note":"barrow mouth mound","obstacle":true,"yaw_deg":0.0}
   ]
 }

@@ -51,6 +51,11 @@
           -797.0,
           10.1,
           410.0
+        ],
+        "well_return": [
+          900.0,
+          137.9,
+          885.0
         ]
       }
     },
@@ -233,6 +238,58 @@
           0.0,
           1700.5,
           5.0
+        ]
+      }
+    },
+    "dng_morhal_well": {
+      "display": "The Morhal Well",
+      "coord_origin": [
+        -256.0,
+        -256.0
+      ],
+      "available": true,
+      "flight_allowed": false,
+      "capacity": 5,
+      "instanced": true,
+      "instance_cap": 8,
+      "instance_stride": 3000.0,
+      "instance_empty_ttl_s": 300.0,
+      "scene": "res://maps/dng_morhal_well/dng_morhal_well.tscn",
+      "atmosphere": "cavern",
+      "y_min": 2225.0,
+      "y_max": 2320.0,
+      "_voids": "The shaft's open void (copy-local, the axis at x = z = 0): a fall into it is set down on the gallery below the one last stood on, land_radius from the axis; footing inside rim (the parapet's top) is not a floor stood on (well_layout.gd: R_VOID 13, the parapet to 13.5, the galleries' floors; the well's bottom catches a fall from the lowest).",
+      "voids": [
+        {
+          "center": [
+            0.0,
+            0.0
+          ],
+          "radius": 12.9,
+          "floors": [
+            2300.0,
+            2288.0,
+            2276.0,
+            2264.0,
+            2252.0
+          ],
+          "land_radius": 14.8,
+          "rim": 13.9
+        }
+      ],
+      "safe_zones": [],
+      "entity_set": "",
+      "respawn_spawn": "entry",
+      "spawn_points": {
+        "default": [
+          0.0,
+          2300.5,
+          32.0
+        ],
+        "entry": [
+          0.0,
+          2300.5,
+          32.0
         ]
       }
     }
@@ -491,6 +548,59 @@
         "radius": 2.5,
         "y_min": 1695.0,
         "y_max": 1708.0
+      }
+    },
+    {
+      "id": "well_entry",
+      "map_id": "grounds",
+      "to_map": "dng_morhal_well",
+      "to_spawn": "entry",
+      "label": "the Morhal Well",
+      "dressing": "barrow_mouth",
+      "facing": 0.0,
+      "trigger": {
+        "center": [
+          900.0,
+          137.3,
+          880.5
+        ],
+        "radius": 2.4,
+        "y_min": 130.0,
+        "y_max": 150.0
+      }
+    },
+    {
+      "id": "well_exit",
+      "map_id": "dng_morhal_well",
+      "to_map": "grounds",
+      "to_spawn": "well_return",
+      "label": "Kaf Valley",
+      "trigger": {
+        "center": [
+          0.0,
+          2300.5,
+          36.5
+        ],
+        "radius": 2.5,
+        "y_min": 2295.0,
+        "y_max": 2308.0
+      }
+    },
+    {
+      "id": "well_reward_exit",
+      "map_id": "dng_morhal_well",
+      "to_map": "grounds",
+      "to_spawn": "well_return",
+      "label": "Kaf Valley",
+      "trigger": {
+        "center": [
+          0.0,
+          2240.5,
+          -16.0
+        ],
+        "radius": 2.5,
+        "y_min": 2235.0,
+        "y_max": 2248.0
       }
     }
   ],

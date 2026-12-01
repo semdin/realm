@@ -39,6 +39,7 @@ extends SceneTree
 const MAPS := ["spider_caverns", "dng_trial", "dng_sealed_wing", "dng_spider_lair"]
 
 const Scatter = preload("res://maps/grounds/grounds_scatter.gd")
+const Precinct = preload("res://maps/grounds/grounds_precinct.gd")
 const DungeonView = preload("res://maps/dng_common/dungeon_view.gd")
 const STALAG := "res://assets/models/caverns/cavern_stalag.glb"
 ## The spires' bands (fractions of the stalag mesh's height): the broad foot,
@@ -266,6 +267,11 @@ func _grounds_solids() -> Array:
 		rocks += boxes
 		print("map grounds: %-12s %5d rocks -> %5d boxes (drawn %s)" % [v, n, boxes, shape["size"]])
 	print("map grounds: %d trees, %d rocks boxed: %d obstacle boxes" % [trees, rocks, out.size()])
+	# the purpose-built places' solids drawn from code (the Morhal Well's
+	# barrow mouth)
+	var sites := Precinct.barrow_solids()
+	out.append_array(sites)
+	print("map grounds: %d site boxes (barrow mouth)" % sites.size())
 	return out
 
 ## A box dict in the patch format (yaw in radians, Godot's: Basis(UP, yaw)).

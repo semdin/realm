@@ -6383,3 +6383,15 @@ msgstr "Kayıtlı girişinin süresi doldu. Lütfen şifreni gir."
 
 msgid "Saved"
 msgstr "Kayıtlı"
+
+msgid "The Morhal Well"
+msgstr "Morhal Kuyusu"
+
+msgid "the Morhal Well"
+msgstr "Morhal Kuyusu"
+
+msgid "Cold air rises out of the shaft. Far below, something is singing."
+msgstr "Kuyudan soğuk bir hava yükseliyor. Çok aşağıda bir şey şarkı söylüyor."
+
+msgid "The well falls silent. Something waits at the bottom."
+msgstr "Kuyu susuyor. Dipte bir şey bekliyor."

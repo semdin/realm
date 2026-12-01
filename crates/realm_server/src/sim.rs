@@ -390,6 +390,8 @@ pub struct Stats {
     pub paths: u64,
     /// Players found below the map's height band this window (fell out).
     pub fallen: u64,
+    /// Falls into a shaft set down on the floor below.
+    pub caught: u64,
     /// Furthest any living player got from where it spawned, metres.
     pub roamed: f32,
     /// Where the first player that fell this window last stood.
@@ -1753,13 +1755,47 @@ impl Sim {
                 self.stairs.carry(&mut body, input_tick);
                 let params = player.restraint.params(&self.params, input_tick);
                 movement::step(&mut body, frame.movement, &params, &self.terrain);
+                // A fall into a shaft ends on the floor below the one the body
+                // last stood on (a new life for the owner's prediction, as a
+                // teleport); the shaft's rim is no footing.
+                let shaft = (!self.game.voids.is_empty()).then(|| {
+                    if self.instanced {
+                        dungeon::offset_of(realm_rules::dungeons::copy_at(body.pos.x))
+                    } else {
+                        Vec3::ZERO
+                    }
+                });
+                if let Some(offset) = shaft
+                    && !body.on_floor
+                {
+                    let landing = self.game.voids.iter().find_map(|v| {
+                        v.landing(body.pos - offset, player.last_ground.y - offset.y)
+                    });
+                    if let Some(local) = landing {
+                        let at = local + offset;
+                        let floor = self
+                            .terrain
+                            .ray_down(at + Vec3::new(0.0, 2.0, 0.0), 4.0)
+                            .map_or(at.y, |hit| hit.point.y);
+                        let to = Vec3::new(at.x, floor + 0.05, at.z);
+                        body = Body::at(to);
+                        player.last_ground = to;
+                        player.restraint.dismount(input_tick + 1);
+                        player.life = player.life.wrapping_add(1);
+                        self.stats.caught += 1;
+                    }
+                }
                 player.body = body;
                 if body.pos.y < self.game.y_min {
                     if self.stats.fallen == 0 {
                         self.stats.fell_at = Some(player.last_ground);
                     }
                     self.stats.fallen += 1;
-                } else if body.on_floor {
+                } else if body.on_floor
+                    && shaft.is_none_or(|offset| {
+                        !self.game.voids.iter().any(|v| v.on_rim(body.pos - offset))
+                    })
+                {
                     player.last_ground = body.pos;
                 }
                 self.stats.roamed = self

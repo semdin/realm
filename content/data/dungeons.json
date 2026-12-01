@@ -1896,6 +1896,60 @@
         "id": "lair_explorer",
         "name": "Queen's Bane"
       }
+    },
+    "morhal_well": {
+      "map": "dng_morhal_well",
+      "display": "The Morhal Well",
+      "level_min": 45,
+      "level_max": 100,
+      "par_s": 1500,
+      "key": "",
+      "steps": [
+        {
+          "id": "descent",
+          "on": "enter",
+          "message": "Cold air rises out of the shaft. Far below, something is singing.",
+          "spawn": [
+            {
+              "mob": "pallid",
+              "role": "trash",
+              "count": 2,
+              "spread": 3.0,
+              "at": [
+                -12.02,
+                2288.5,
+                -12.02
+              ]
+            },
+            {
+              "mob": "pallid",
+              "role": "trash",
+              "count": 3,
+              "spread": 3.0,
+              "at": [
+                12.02,
+                2264.5,
+                12.02
+              ],
+              "assist": 8.0
+            }
+          ]
+        },
+        {
+          "id": "done",
+          "on": "cleared:all",
+          "complete": true,
+          "message": "The well falls silent. Something waits at the bottom.",
+          "chest": {
+            "table": "dungeon_corridor",
+            "at": [
+              0.0,
+              2240.5,
+              -12.0
+            ]
+          }
+        }
+      ]
     }
   }
 }

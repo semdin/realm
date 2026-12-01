@@ -1,4 +1,4 @@
-//! realm_worldc build <export_dir> <maps_dir> <content_dir>
+//! realm_worldc build <export_dir> <maps_dir> <content_dir> [map ...]
 //! realm_worldc check <maps_dir> <content_dir>
 //! realm_worldc patch <maps_dir> <content_dir> [map ...]
 //! realm_worldc dump <maps_dir> <map> <out.json>
@@ -57,8 +57,8 @@ const WORLD_LAYERS: u64 = 1 | 4 | 32;
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let result = match args.as_slice() {
-        [cmd, export, maps, content] if cmd == "build" => {
-            build(Path::new(export), Path::new(maps), Path::new(content))
+        [cmd, export, maps, content, only @ ..] if cmd == "build" => {
+            build(Path::new(export), Path::new(maps), Path::new(content), only)
                 .and_then(|()| check(Path::new(maps), Path::new(content)))
         }
         [cmd, maps, content] if cmd == "check" => check(Path::new(maps), Path::new(content)),
@@ -70,7 +70,7 @@ fn main() -> ExitCode {
         [cmd, maps, map, x, z] if cmd == "probe" => probe(Path::new(maps), map, x, z),
         _ => {
             eprintln!(
-                "usage:\n  realm_worldc build <export_dir> <maps_dir> <content_dir>\n  realm_worldc check <maps_dir> <content_dir>\n  realm_worldc patch <maps_dir> <content_dir> [map ...]"
+                "usage:\n  realm_worldc build <export_dir> <maps_dir> <content_dir> [map ...]\n  realm_worldc check <maps_dir> <content_dir>\n  realm_worldc patch <maps_dir> <content_dir> [map ...]"
             );
             return ExitCode::from(2);
         }
@@ -266,8 +266,18 @@ fn patch_packs(maps_dir: &Path, content_dir: &Path, only: &[String]) -> Result<(
     Ok(())
 }
 
-fn build(export: &Path, maps_dir: &Path, content_dir: &Path) -> Result<(), String> {
+/// `only`: the maps to build (none: every map); the other packs stay as
+/// they are.
+fn build(
+    export: &Path,
+    maps_dir: &Path,
+    content_dir: &Path,
+    only: &[String],
+) -> Result<(), String> {
     let infos = map_infos(content_dir)?;
+    if let Some(unknown) = only.iter().find(|m| !infos.contains_key(*m)) {
+        return Err(format!("build: no map {unknown}"));
+    }
     let renamer = renamer(content_dir)?;
     let mut report = RenameReport::default();
     // Export file stem (old id) by the realm map id it renames to.
@@ -282,6 +292,9 @@ fn build(export: &Path, maps_dir: &Path, content_dir: &Path) -> Result<(), Strin
     }
     std::fs::create_dir_all(maps_dir).map_err(|e| e.to_string())?;
     for (map, info) in &infos {
+        if !only.is_empty() && !only.contains(map) {
+            continue;
+        }
         let stem = stems
             .get(map)
             .ok_or_else(|| format!("{map}: no export for this map in {}", export.display()))?;

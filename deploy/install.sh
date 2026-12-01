@@ -24,7 +24,7 @@ while [ $# -gt 0 ]; do
     esac
 done
 [ -n "$public" ] || { echo "install.sh: --public-host is required" >&2; exit 2; }
-REALM_MAPS="${REALM_MAPS:-grounds:7777 castle_interior:7778 dng_trial:7779 spider_caverns:7780 dng_sealed_wing:7781 dng_spider_lair:7782}"
+REALM_MAPS="${REALM_MAPS:-grounds:7777 castle_interior:7778 dng_trial:7779 spider_caverns:7780 dng_sealed_wing:7781 dng_spider_lair:7782 dng_morhal_well:7783}"
 PG=18
 say() { echo "[install] $*"; }
 export DEBIAN_FRONTEND=noninteractive

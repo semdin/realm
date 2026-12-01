@@ -85,6 +85,90 @@ pub struct Pack {
     pub world_boss: bool,
 }
 
+/// A shaft bodies fall down (maps.json map `voids`, copy-local: the Morhal
+/// Well's open void): falling does not kill there, it parts you from your
+/// group. A body that falls into it is set down on the floor below the one it
+/// last stood on, `land_radius` from the axis on the side it fell.
+pub struct Void {
+    pub center: (f32, f32),
+    pub radius: f32,
+    /// The floors around the shaft, as heights (the lowest a fall into the
+    /// shaft lands on by itself is left out).
+    pub floors: Vec<f32>,
+    pub land_radius: f32,
+    /// Footing this close to the axis (the parapet round the shaft) is not
+    /// a floor stood on: a body that grazes it in a fall still falls from
+    /// where it last stood.
+    pub rim: f32,
+}
+
+impl Void {
+    /// Whether a body at `pos` (copy-local) stands on the shaft's rim.
+    pub fn on_rim(&self, pos: Vec3) -> bool {
+        let (dx, dz) = (pos.x - self.center.0, pos.z - self.center.1);
+        dx * dx + dz * dz < self.rim * self.rim
+    }
+
+    /// Where a body at `pos` (copy-local) that last stood at height `stood`
+    /// is set down: on the floor below the one it stood on, once it falls
+    /// past that floor's level inside the shaft. None while it is out of the
+    /// shaft, above that floor, or there is no floor below (the shaft's
+    /// bottom catches it).
+    pub fn landing(&self, pos: Vec3, stood: f32) -> Option<Vec3> {
+        let (dx, dz) = (pos.x - self.center.0, pos.z - self.center.1);
+        let d = (dx * dx + dz * dz).sqrt();
+        if d >= self.radius {
+            return None;
+        }
+        // the floor below where it stood (a parapet's top or a ramp counts
+        // as the floor above it)
+        let below = self
+            .floors
+            .iter()
+            .copied()
+            .filter(|&f| f < stood - 2.0)
+            .fold(f32::NEG_INFINITY, f32::max);
+        if !below.is_finite() || pos.y > below + 1.0 {
+            return None;
+        }
+        let (ux, uz) = if d > 0.01 {
+            (dx / d, dz / d)
+        } else {
+            (0.0, 1.0)
+        };
+        Some(Vec3::new(
+            self.center.0 + ux * self.land_radius,
+            below,
+            self.center.1 + uz * self.land_radius,
+        ))
+    }
+}
+
+fn voids(v: &Value) -> Result<Vec<Void>, String> {
+    let Some(list) = v.as_array() else {
+        return Ok(Vec::new());
+    };
+    list.iter()
+        .map(|v| {
+            Ok(Void {
+                center: (
+                    num(&v["center"][0], "void center")?,
+                    num(&v["center"][1], "void center")?,
+                ),
+                radius: num(&v["radius"], "void radius")?,
+                floors: v["floors"]
+                    .as_array()
+                    .ok_or("void floors")?
+                    .iter()
+                    .map(|f| num(f, "void floor"))
+                    .collect::<Result<_, _>>()?,
+                land_radius: num(&v["land_radius"], "void land_radius")?,
+                rim: num(&v["rim"], "void rim")?,
+            })
+        })
+        .collect()
+}
+
 pub struct Game {
     /// The map this server runs.
     pub map: String,
@@ -101,6 +185,8 @@ pub struct Game {
     pub death: DeathRules,
     /// Bottom of the map's height band: a body below it fell out of the map.
     pub y_min: f32,
+    /// Its shafts (copy-local).
+    pub voids: Vec<Void>,
     pub hp_multiplier: f32,
     attack_multiplier: f32,
     strength: (f32, f32, f32),
@@ -332,6 +418,7 @@ impl Game {
             species,
             packs,
             y_min: maps["maps"][map]["y_min"].as_f64().unwrap_or(-1.0e6) as f32,
+            voids: voids(&maps["maps"][map]["voids"])?,
             spawn_point: Vec3::new(
                 num(&spawn[0], "spawn")?,
                 num(&spawn[1], "spawn")?,

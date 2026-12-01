@@ -482,7 +482,7 @@ fn report(sim: &mut Sim, window: Duration, late: u32) {
         0.0
     };
     println!(
-        "[tick {}] players={} creatures={} awake={} think/s={:.0} | casts/s={:.0} hits/s={:.0} kills={} deaths={} cc holds={} procs={} dots/s={:.0} | creature abilities={} player holds={} thrown back={} | refused={:?} paths/s={:.0} ({:.2} ms/tick) ground {:.2} ms/tick | fallen={} (last stood at {:?}) roamed={:.0}m | tick ms p50={:.2} p99={:.2} max={:.2} late={} | {} | out {:.2} KB/s per player, {:.1} snapshots/s per player",
+        "[tick {}] players={} creatures={} awake={} think/s={:.0} | casts/s={:.0} hits/s={:.0} kills={} deaths={} cc holds={} procs={} dots/s={:.0} | creature abilities={} player holds={} thrown back={} | refused={:?} paths/s={:.0} ({:.2} ms/tick) ground {:.2} ms/tick | fallen={} (last stood at {:?}) caught={} roamed={:.0}m | tick ms p50={:.2} p99={:.2} max={:.2} late={} | {} | out {:.2} KB/s per player, {:.1} snapshots/s per player",
         tick,
         players,
         creatures,
@@ -506,6 +506,7 @@ fn report(sim: &mut Sim, window: Duration, late: u32) {
         stats
             .fell_at
             .map(|p| (p.x.round(), p.y.round(), p.z.round())),
+        stats.caught,
         stats.roamed,
         pick(0.5),
         pick(0.99),
@@ -555,6 +556,7 @@ fn report(sim: &mut Sim, window: Duration, late: u32) {
     stats.path_ms = 0.0;
     stats.ground_ms = 0.0;
     stats.fallen = 0;
+    stats.caught = 0;
     stats.fell_at = None;
     stats.roamed = 0.0;
     sim.send_stats(realm_proto::coord::MapStats {

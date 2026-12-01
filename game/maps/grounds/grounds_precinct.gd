@@ -41,6 +41,7 @@ static func build(world: Node3D) -> Node3D:
 	_training_yard(root, mats)
 	_kestrin_forge(root)
 	_cave_mouth(root, mats)
+	_barrow_mouth(root, mats)
 	for node in root.find_children("*", "GeometryInstance3D", true, false):
 		node.add_to_group("grounds_site_geometry")
 	return root
@@ -382,6 +383,75 @@ static func _kestrin_forge(root: Node3D) -> void:
 
 ## The way down to the Blackweb Caverns: a dark mouth in the slope, framed by
 ## rock, webbed at the corners, a faint green glow inside.
+## The way into the Morhal Well (maps.json portal "barrow_mouth"): two
+## standing stones and a lintel cut into the side of the Warden's barrow, the
+## dark between them. The stones and the barrow's mass are solid: the same
+## boxes go to the grounds' collider patch (map_solids.gd), read from the
+## portal's trigger so the drawing and the colliders cannot drift apart.
+static func barrow_solids() -> Array:
+	var maps: Variant = RealmContent.table("maps")
+	var portals: Array = (maps as Dictionary).get("portals", []) if maps is Dictionary else []
+	for entry: Dictionary in portals:
+		if String(entry.get("map_id", "")) != MAP or String(entry.get("dressing", "")) != "barrow_mouth":
+			continue
+		var raw: Array = (entry as Dictionary).get("trigger", {}).get("center", [0, 0, 0])
+		var c := Vector3(float(raw[0]), float(raw[1]), float(raw[2]))
+		var yaw := float(entry.get("facing", 0.0))
+		var basis := Basis(Vector3.UP, deg_to_rad(yaw))
+		var fwd := basis * Vector3.BACK
+		var side := basis * Vector3.RIGHT
+		var out: Array = []
+		for s: float in [-1.0, 1.0]:
+			var p := c + side * s * 2.75 - fwd * 0.6 + Vector3.UP * 2.0
+			out.append(_patch_box(p, Vector3(0.65, 2.4, 0.85), yaw + s * 4.0, "barrow mouth stone %s" % ("west" if s < 0.0 else "east")))
+		out.append(_patch_box(c - fwd * 3.8 + Vector3.UP * 1.3, Vector3(4.8, 2.6, 2.4), yaw, "barrow mouth mound"))
+		return out
+	return []
+
+static func _patch_box(center: Vector3, half: Vector3, yaw_deg: float, note: String) -> Dictionary:
+	return {"center": [snappedf(center.x, 0.01), snappedf(center.y, 0.01), snappedf(center.z, 0.01)],
+		"half": [snappedf(half.x, 0.01), snappedf(half.y, 0.01), snappedf(half.z, 0.01)], "note": note, "obstacle": true, "yaw_deg": snappedf(yaw_deg, 0.01)}
+
+static func _barrow_mouth(root: Node3D, mats: Dictionary) -> void:
+	var spot := portal_spot("barrow_mouth")
+	var solids := barrow_solids()
+	if spot.is_empty() or solids.is_empty():
+		return
+	var t: Vector3 = spot[0]
+	var rot: float = spot[1]
+	var basis := Basis(Vector3.UP, rot)
+	var fwd := basis * Vector3.BACK
+	var side := basis * Vector3.RIGHT
+	var kit := ArchKit.new()
+	for b: Dictionary in solids:
+		var c: Array = b["center"]
+		var h: Array = b["half"]
+		var mass := String(b["note"]).ends_with("mound")
+		kit.box(Vector3(float(c[0]), float(c[1]), float(c[2])), Vector3(float(h[0]), float(h[1]), float(h[2])) * 2.0,
+			deg_to_rad(float(b["yaw_deg"])), "mossy" if mass else "rubble")
+	# the dark between the stones, and the lintel over them
+	var void_at := t - fwd * 1.3
+	kit.box(Vector3(void_at.x, t.y + 1.9, void_at.z), Vector3(4.4, 4.6, 0.6), rot, "dark")
+	var lintel := t - fwd * 0.6
+	kit.box(Vector3(lintel.x, t.y + 4.95, lintel.z), Vector3(7.6, 1.1, 2.0), rot + 0.03, "rubble")
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 6303
+	for i in 6:
+		var p: Vector3 = t + side * rng.randf_range(-5.0, 5.0) + fwd * rng.randf_range(1.2, 4.0)
+		if absf((p - t).dot(side)) < 1.8:
+			continue
+		var g := Layout.ground(p.x, p.z)
+		var sz := rng.randf_range(0.4, 0.9)
+		kit.box(g + Vector3(0, sz * 0.3, 0), Vector3(sz, sz * 0.7, sz * 1.1), rng.randf() * TAU, "mossy", false)
+	var mouth := kit.finish(root, mats, "BarrowMouth")
+	# a cold light breathing out of the dark
+	var l := OmniLight3D.new()
+	l.light_color = Color(0.55, 0.75, 1.0)
+	l.light_energy = 1.1
+	l.omni_range = 7.0
+	l.position = t + Vector3(0, 2.0, 0) - fwd * 0.9
+	mouth.add_child(l)
+
 static func _cave_mouth(root: Node3D, mats: Dictionary) -> void:
 	var spot := portal_spot("cave_mouth")
 	if spot.is_empty():
