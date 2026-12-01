@@ -112,6 +112,8 @@ var hurt_shake := Callable()
 var hurt_flash := Callable()
 ## Creature blows drawn in step with their strike (the check reads it).
 var strikes_synced := 0
+## Pallid feeds drawn (SoulDrain; the check reads it).
+var souls_drained := 0
 ## Blows thrown back by the player's ward (the check reads it).
 var thrown_back := 0
 static var _boulder_scene: PackedScene = null
@@ -151,6 +153,7 @@ func show_event(event: Dictionary) -> void:
 			var ability := _telegraphs.has(attacker)
 			_strike_lands(attacker)
 			event = _named_blow(event)
+			event["ability"] = ability
 			if _land(attacker, String(event["spell"]), Vector3.ZERO, int(event["target"]),
 					func(dir: Vector3): _hit(event, dir)):
 				return
@@ -350,6 +353,15 @@ func _hit(event: Dictionary, dir: Vector3) -> void:
 			hurt_flash.call(share)
 	# A hero struck gives way along the blow (its own: by the health it cost).
 	var struck := _hero(target)
+	# A Pallid feeds on what it hits: the soul tears out of the hero's chest
+	# into its face (a faint trickle for its aura's chill, a long stream for
+	# its kiss).
+	var drainer: Variant = beasts.get(attacker)
+	if struck != null and amount > 0 and drainer is CreatureView and is_instance_valid(drainer) \
+			and (drainer as CreatureView).species == "pallid":
+		souls_drained += 1
+		SoulDrain.pull(self, struck, drainer as CreatureView,
+			0.3 if tick else (1.2 if bool(event.get("ability", false)) else 0.6))
 	if struck != null and amount > 0 and attacker != target and not tick:
 		var travel := dir if dir.length_squared() > 0.0001 else _incoming(event)
 		struck.recoil(travel, clampf(0.6 + share * 3.0, 0.6, 1.2) if target == own_id else 0.6)
