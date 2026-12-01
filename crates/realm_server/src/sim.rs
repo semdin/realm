@@ -230,6 +230,12 @@ struct Player {
     /// creatures do not see it and it casts nothing (walking and potions
     /// still go). RISE_PROTECT_MS.
     protect_until: u32,
+    /// Just joined: `protect_until` shelters the body while the client is
+    /// still behind its loading screen (rewards::ARRIVAL_SHELTER_MS at
+    /// most). It ends on `ClientMsg::InWorld`, or on the first input that
+    /// steps, jumps or casts: a client that never says it arrived gets no
+    /// shelter to walk or fight in.
+    arriving: bool,
     /// The character record. Position and hp live in `body` / `hp` while
     /// playing and are written back by `Sim::sheet_of`.
     sheet: CharacterSheet,
@@ -1160,7 +1166,9 @@ impl Sim {
             items_seen: VecDeque::new(),
             party: realm_proto::coord::PartyView::default(),
             respawn_ready: 0,
-            protect_until: 0,
+            protect_until: self.tick
+                + (rewards::ARRIVAL_SHELTER_MS * realm_sim::SIM_HZ).div_ceil(1000),
+            arriving: true,
             sheet,
             dirty_since: None,
             caster,
@@ -1396,6 +1404,15 @@ impl Sim {
                 category,
                 text,
             } => self.report_request(conn, entity, character, &name, &category, &text),
+            ClientMsg::InWorld => {
+                let tick = self.tick;
+                if let Some(mut p) = self.world.get_mut::<Player>(entity)
+                    && p.arriving
+                {
+                    p.arriving = false;
+                    p.protect_until = p.protect_until.min(tick);
+                }
+            }
             ClientMsg::Block { name, on } => {
                 let me = self.world.get::<Player>(entity).map_or(0, |p| p.sheet.id);
                 self.block_request(conn, me, &name, on);
@@ -1707,6 +1724,18 @@ impl Sim {
                 burst -= 1;
                 player.last_seq = next;
                 player.last_frame = frame;
+                // The first step, jump or cast after a join is the player at
+                // the controls: the arrival shelter ends (before the cast is
+                // judged, below).
+                if player.arriving
+                    && (frame.movement.forward != 0
+                        || frame.movement.strafe != 0
+                        || frame.movement.buttons != 0
+                        || frame.action != 0)
+                {
+                    player.arriving = false;
+                    player.protect_until = player.protect_until.min(tick);
+                }
                 let input_tick = frame.tick.clamp(
                     tick.saturating_sub(INPUT_TICK_WINDOW),
                     tick + INPUT_TICK_WINDOW,

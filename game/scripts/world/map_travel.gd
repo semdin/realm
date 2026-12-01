@@ -91,6 +91,10 @@ var _pending_arrival := ""
 ## screen, and sounds there.)
 var _departure_sounded := false
 var _loading_done := false
+## The player sees the world and has the controls: the loading screen is
+## lifting (or there was none). Until then main.gd sends no keys and the
+## server keeps the body sheltered (RealmSession.in_world).
+var in_world := false
 var _settle_frames := 0
 
 func setup(main: Node, map_id: String, ui_root: Control) -> void:
@@ -163,6 +167,7 @@ func on_map_built() -> void:
 			_settle_frames = SETTLE_FRAMES
 	else:
 		_loading_done = true
+		_enter_world()
 		RealmGuard.set_phase("in world %s" % map_name)
 		if OS.get_cmdline_user_args().has("--shader-warmup"):
 			warmup = ShaderWarmup.start(game)
@@ -453,10 +458,20 @@ func _finish_loading() -> void:
 	if world_hold != null:
 		world_hold.release()
 	RealmGuard.set_phase("in world %s" % map_name)
+	_enter_world()
 	await MapLoadingScreen.shared(get_tree()).close()
 	_loading_done = true
 	if _pending_arrival != "":
 		_play_arrival()
+
+## The screen lifts: the creatures may see the player from now on (the
+## server's arrival shelter ends), and the keys drive the body.
+func _enter_world() -> void:
+	if in_world:
+		return
+	in_world = true
+	if game.session != null:
+		game.session.in_world()
 
 func _play_arrival() -> void:
 	var kind := _pending_arrival

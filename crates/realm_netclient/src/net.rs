@@ -50,12 +50,35 @@ const HANDSHAKE_TRIES: u32 = 4;
 
 impl NetHandle {
     /// Connects to `server` (`name` is the TLS server name), trusting only
-    /// `server_cert_der`, and joins with the signed `ticket`.
+    /// `server_cert_der`, and joins with the signed `ticket`. The player is
+    /// in the world at once (`ClientMsg::InWorld` follows the join): the
+    /// checks and tools that drive a body from the first tick.
     pub fn connect(
         server: SocketAddr,
         name: &str,
         server_cert_der: Vec<u8>,
         ticket: Vec<u8>,
+    ) -> Result<Self, String> {
+        Self::open(server, name, server_cert_der, ticket, true)
+    }
+
+    /// As `connect`, for a client with a loading screen: the body stays
+    /// sheltered until the client sends `ClientMsg::InWorld` itself.
+    pub fn connect_loading(
+        server: SocketAddr,
+        name: &str,
+        server_cert_der: Vec<u8>,
+        ticket: Vec<u8>,
+    ) -> Result<Self, String> {
+        Self::open(server, name, server_cert_der, ticket, false)
+    }
+
+    fn open(
+        server: SocketAddr,
+        name: &str,
+        server_cert_der: Vec<u8>,
+        ticket: Vec<u8>,
+        in_world: bool,
     ) -> Result<Self, String> {
         let _ = rustls::crypto::ring::default_provider().install_default();
         let mut roots = rustls::RootCertStore::empty();
@@ -147,6 +170,11 @@ impl NetHandle {
                             content_hash,
                             copy,
                         });
+                        if in_world {
+                            send.write_all(&control::encode_client(&ClientMsg::InWorld))
+                                .await
+                                .map_err(|e| e.to_string())?;
+                        }
                     }
                     JoinReply::Refused(reason) => {
                         let _ = event_tx.send(NetEvent::Refused(reason));

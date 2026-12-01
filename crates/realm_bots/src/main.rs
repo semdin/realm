@@ -233,7 +233,12 @@ async fn bot(
         }
     };
     totals.connected.fetch_add(1, Ordering::Relaxed);
-    // encode_client frames the message itself.
+    // encode_client frames the message itself. A bot has no loading screen:
+    // it is in the world at once (no arrival shelter).
+    send.write_all(&realm_proto::control::encode_client(
+        &realm_proto::control::ClientMsg::InWorld,
+    ))
+    .await?;
     send.write_all(&realm_proto::control::encode_client(
         &realm_proto::control::ClientMsg::LearnSkill(skill.0.clone()),
     ))

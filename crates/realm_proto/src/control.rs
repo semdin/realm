@@ -377,6 +377,10 @@ pub enum ClientMsg {
     },
     /// Stop (or go back to) hearing from this player's account.
     Block { name: String, on: bool },
+    /// The client's loading screen has lifted: the player sees the world
+    /// and is at the controls. Until then (or its first step or cast) the
+    /// body stands sheltered as on rising (`Player::arriving`).
+    InWorld,
 }
 
 /// A party member as the dungeon gate sees it.

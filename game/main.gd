@@ -1672,6 +1672,8 @@ func pick_at(at: Vector2) -> Dictionary:
 ## the target; otherwise the basic cast goes to the point there. Returns what
 ## a held button repeats: "target", "aim", or "" (nothing was cast at).
 func click_world(at: Vector2) -> String:
+	if not _in_world():
+		return ""
 	var hit := pick_at(at)
 	if hit.is_empty():
 		return ""
@@ -1694,7 +1696,7 @@ func _basic_interval() -> float:
 ## Whether the basic attack may be cast by its key or a held button now: on
 ## foot (Ctrl is the broom's descend), alive, not typing.
 func _basic_key_ready() -> bool:
-	if player.is_mounted or feedback.is_dead() or hud.chat.is_open():
+	if player.is_mounted or feedback.is_dead() or hud.chat.is_open() or not _in_world():
 		return false
 	var focus := get_viewport().gui_get_focus_owner()
 	return not (focus is LineEdit or focus is TextEdit)
@@ -1740,7 +1742,7 @@ func _tick_basic_hold() -> void:
 ## Casts `spell` at the target's chest (a creature, or a standing duel foe), or
 ## with no such target at the point under the cursor.
 func cast_spell(spell: String) -> void:
-	if _held_refusal():
+	if not _in_world() or _held_refusal():
 		return
 	if target != 0 and drawn.has(target) and (_creature_index(target) >= 0 or is_duel_foe(target)):
 		session.cast(spell, target, (drawn[target] as Vector3) + Vector3(0, CHEST, 0))
@@ -1748,6 +1750,12 @@ func cast_spell(spell: String) -> void:
 	var hit := pick_at(get_viewport().get_mouse_position())
 	if not hit.is_empty():
 		session.cast(spell, 0, hit["point"])
+
+## The player sees the world: behind the loading screen no key or click
+## walks or casts (held keys from the door before would carry the body
+## blind, and end the server's arrival shelter).
+func _in_world() -> bool:
+	return travel == null or travel.in_world
 
 ## Player `id` is a standing foe in the local player's duel (a target for
 ## spells, Tab and clicks like a creature).
@@ -3047,12 +3055,13 @@ func _process(delta: float) -> void:
 		jump = polish_check.jump_intent()
 	elif controls_check != null and controls_check.drives():
 		forward = controls_check.walk_intent()
-	elif not hud.chat.is_open():
-		# while the chat has the keys, typing does not walk
+	elif not hud.chat.is_open() and _in_world():
+		# while the chat has the keys, typing does not walk; behind the
+		# loading screen nothing does
 		strafe = float(GameSettings.pressed("move_right")) - float(GameSettings.pressed("move_left"))
 		forward = float(GameSettings.pressed("move_forward")) - float(GameSettings.pressed("move_backward"))
 		jump = GameSettings.pressed("jump")
-	var descend: bool = GameSettings.pressed("descend") and not hud.chat.is_open()
+	var descend: bool = GameSettings.pressed("descend") and not hud.chat.is_open() and _in_world()
 	if travel_check != null:
 		descend = travel_check.descend_intent()
 	elif audio_check != null:

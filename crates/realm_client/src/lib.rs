@@ -639,7 +639,7 @@ impl RealmSession {
                 .to_string()
                 .parse()
                 .map_err(|e| format!("server address: {e}"))?;
-            self.net = Some(NetHandle::connect(addr, "localhost", cert, ticket)?);
+            self.net = Some(NetHandle::connect_loading(addr, "localhost", cert, ticket)?);
             self.status = "connecting".to_owned();
             Ok(())
         })();
@@ -711,7 +711,7 @@ impl RealmSession {
             let addr: SocketAddr = address
                 .parse()
                 .map_err(|e| format!("server address {address}: {e}"))?;
-            self.net = Some(NetHandle::connect(addr, "localhost", cert, ticket)?);
+            self.net = Some(NetHandle::connect_loading(addr, "localhost", cert, ticket)?);
             self.status = "connecting".to_owned();
             Ok(())
         })();
@@ -816,6 +816,16 @@ impl RealmSession {
                 from: from.to_string(),
                 to: to.to_string(),
             });
+        }
+    }
+
+    /// The loading screen has lifted: the player sees the world and drives
+    /// the body. Until this (or its first step or cast) the server keeps the
+    /// body sheltered: no creature sees it, nothing hurts it.
+    #[func]
+    fn in_world(&mut self) {
+        if let Some(net) = self.net.as_ref() {
+            net.send_control(&ClientMsg::InWorld);
         }
     }
 

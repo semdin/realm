@@ -24,6 +24,11 @@ const SHARE_RADIUS: f32 = 40.0;
 /// How long a player who just rose is untouchable (and cannot cast); the
 /// client fades the body in over the same time (combat_feedback.gd RISE_PROTECT).
 pub(super) const RISE_PROTECT_MS: u32 = 3000;
+/// A player who joined a map stands sheltered as one rising while its
+/// client loads (no creature sees it, nothing hurts it): until the client
+/// says the loading screen lifted (`ClientMsg::InWorld`), the player steps
+/// or casts, or this long has passed.
+pub(super) const ARRIVAL_SHELTER_MS: u32 = 60_000;
 /// The body stands up (the hero's Revive clip, 1.9 s) before it may walk: a
 /// hold on its inputs, carried to the owner's prediction like a stun's.
 const RISE_STILL_MS: u32 = 1600;
