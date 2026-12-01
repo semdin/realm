@@ -1,0 +1,519 @@
+{
+ "note": "World-space rest positions (metres, glTF: +Y up, creature faces +Z, feet on y=0) of the current black_weaver.glb rig joints. A leg segment runs from its joint head to its child joint head; the Tarsus runs on to the foot tip.",
+ "joints": {
+  "Root": {
+   "head": [
+    0.0,
+    -0.002,
+    0.0
+   ],
+   "parent": null,
+   "children": [
+    "Body"
+   ]
+  },
+  "Body": {
+   "head": [
+    0.0,
+    0.413,
+    0.22
+   ],
+   "parent": "Root",
+   "children": [
+    "Abdomen",
+    "Head",
+    "LegL1_Coxa",
+    "LegL2_Coxa",
+    "LegL3_Coxa",
+    "LegL4_Coxa",
+    "LegR1_Coxa",
+    "LegR2_Coxa",
+    "LegR3_Coxa",
+    "LegR4_Coxa"
+   ]
+  },
+  "Abdomen": {
+   "head": [
+    -0.0,
+    0.426,
+    -0.048
+   ],
+   "parent": "Body",
+   "children": []
+  },
+  "Head": {
+   "head": [
+    -0.0,
+    0.453,
+    0.36
+   ],
+   "parent": "Body",
+   "children": [
+    "Chelicera_L",
+    "Chelicera_R",
+    "Pedipalp_L",
+    "Pedipalp_R"
+   ]
+  },
+  "Chelicera_L": {
+   "head": [
+    -0.088,
+    0.4,
+    0.572
+   ],
+   "parent": "Head",
+   "children": []
+  },
+  "Chelicera_R": {
+   "head": [
+    0.088,
+    0.4,
+    0.572
+   ],
+   "parent": "Head",
+   "children": []
+  },
+  "Pedipalp_L": {
+   "head": [
+    -0.15,
+    0.304,
+    0.512
+   ],
+   "parent": "Head",
+   "children": []
+  },
+  "Pedipalp_R": {
+   "head": [
+    0.15,
+    0.304,
+    0.512
+   ],
+   "parent": "Head",
+   "children": []
+  },
+  "LegL1_Coxa": {
+   "head": [
+    -0.1243,
+    0.313,
+    0.435
+   ],
+   "parent": "Body",
+   "children": [
+    "LegL1_Femur"
+   ]
+  },
+  "LegL1_Femur": {
+   "head": [
+    -0.2125,
+    0.333,
+    0.5304
+   ],
+   "parent": "LegL1_Coxa",
+   "children": [
+    "LegL1_Patella"
+   ]
+  },
+  "LegL1_Patella": {
+   "head": [
+    -0.4333,
+    0.584,
+    0.7689
+   ],
+   "parent": "LegL1_Femur",
+   "children": [
+    "LegL1_Tibia"
+   ]
+  },
+  "LegL1_Tibia": {
+   "head": [
+    -0.551,
+    0.529,
+    0.8961
+   ],
+   "parent": "LegL1_Patella",
+   "children": [
+    "LegL1_Tarsus"
+   ]
+  },
+  "LegL1_Tarsus": {
+   "head": [
+    -0.7276,
+    0.086,
+    1.0869
+   ],
+   "parent": "LegL1_Tibia",
+   "children": []
+  },
+  "LegL2_Coxa": {
+   "head": [
+    -0.1414,
+    0.313,
+    0.315
+   ],
+   "parent": "Body",
+   "children": [
+    "LegL2_Femur"
+   ]
+  },
+  "LegL2_Femur": {
+   "head": [
+    -0.2589,
+    0.333,
+    0.3396
+   ],
+   "parent": "LegL2_Coxa",
+   "children": [
+    "LegL2_Patella"
+   ]
+  },
+  "LegL2_Patella": {
+   "head": [
+    -0.5524,
+    0.558,
+    0.4011
+   ],
+   "parent": "LegL2_Femur",
+   "children": [
+    "LegL2_Tibia"
+   ]
+  },
+  "LegL2_Tibia": {
+   "head": [
+    -0.709,
+    0.503,
+    0.4339
+   ],
+   "parent": "LegL2_Patella",
+   "children": [
+    "LegL2_Tarsus"
+   ]
+  },
+  "LegL2_Tarsus": {
+   "head": [
+    -0.9439,
+    0.086,
+    0.4831
+   ],
+   "parent": "LegL2_Tibia",
+   "children": []
+  },
+  "LegL3_Coxa": {
+   "head": [
+    -0.1345,
+    0.313,
+    0.195
+   ],
+   "parent": "Body",
+   "children": [
+    "LegL3_Femur"
+   ]
+  },
+  "LegL3_Femur": {
+   "head": [
+    -0.2528,
+    0.333,
+    0.1212
+   ],
+   "parent": "LegL3_Coxa",
+   "children": [
+    "LegL3_Patella"
+   ]
+  },
+  "LegL3_Patella": {
+   "head": [
+    -0.5484,
+    0.568,
+    -0.0633
+   ],
+   "parent": "LegL3_Femur",
+   "children": [
+    "LegL3_Tibia"
+   ]
+  },
+  "LegL3_Tibia": {
+   "head": [
+    -0.7061,
+    0.513,
+    -0.1617
+   ],
+   "parent": "LegL3_Patella",
+   "children": [
+    "LegL3_Tarsus"
+   ]
+  },
+  "LegL3_Tarsus": {
+   "head": [
+    -0.9426,
+    0.086,
+    -0.3093
+   ],
+   "parent": "LegL3_Tibia",
+   "children": []
+  },
+  "LegL4_Coxa": {
+   "head": [
+    -0.106,
+    0.313,
+    0.075
+   ],
+   "parent": "Body",
+   "children": [
+    "LegL4_Femur"
+   ]
+  },
+  "LegL4_Femur": {
+   "head": [
+    -0.1989,
+    0.333,
+    -0.072
+   ],
+   "parent": "LegL4_Coxa",
+   "children": [
+    "LegL4_Patella"
+   ]
+  },
+  "LegL4_Patella": {
+   "head": [
+    -0.4311,
+    0.594,
+    -0.4395
+   ],
+   "parent": "LegL4_Femur",
+   "children": [
+    "LegL4_Tibia"
+   ]
+  },
+  "LegL4_Tibia": {
+   "head": [
+    -0.5549,
+    0.539,
+    -0.6355
+   ],
+   "parent": "LegL4_Patella",
+   "children": [
+    "LegL4_Tarsus"
+   ]
+  },
+  "LegL4_Tarsus": {
+   "head": [
+    -0.7407,
+    0.086,
+    -0.9295
+   ],
+   "parent": "LegL4_Tibia",
+   "children": []
+  },
+  "LegR1_Coxa": {
+   "head": [
+    0.1243,
+    0.313,
+    0.435
+   ],
+   "parent": "Body",
+   "children": [
+    "LegR1_Femur"
+   ]
+  },
+  "LegR1_Femur": {
+   "head": [
+    0.2125,
+    0.333,
+    0.5304
+   ],
+   "parent": "LegR1_Coxa",
+   "children": [
+    "LegR1_Patella"
+   ]
+  },
+  "LegR1_Patella": {
+   "head": [
+    0.4333,
+    0.584,
+    0.7689
+   ],
+   "parent": "LegR1_Femur",
+   "children": [
+    "LegR1_Tibia"
+   ]
+  },
+  "LegR1_Tibia": {
+   "head": [
+    0.551,
+    0.529,
+    0.8961
+   ],
+   "parent": "LegR1_Patella",
+   "children": [
+    "LegR1_Tarsus"
+   ]
+  },
+  "LegR1_Tarsus": {
+   "head": [
+    0.7276,
+    0.086,
+    1.0869
+   ],
+   "parent": "LegR1_Tibia",
+   "children": []
+  },
+  "LegR2_Coxa": {
+   "head": [
+    0.1414,
+    0.313,
+    0.315
+   ],
+   "parent": "Body",
+   "children": [
+    "LegR2_Femur"
+   ]
+  },
+  "LegR2_Femur": {
+   "head": [
+    0.2589,
+    0.333,
+    0.3396
+   ],
+   "parent": "LegR2_Coxa",
+   "children": [
+    "LegR2_Patella"
+   ]
+  },
+  "LegR2_Patella": {
+   "head": [
+    0.5524,
+    0.558,
+    0.4011
+   ],
+   "parent": "LegR2_Femur",
+   "children": [
+    "LegR2_Tibia"
+   ]
+  },
+  "LegR2_Tibia": {
+   "head": [
+    0.709,
+    0.503,
+    0.4339
+   ],
+   "parent": "LegR2_Patella",
+   "children": [
+    "LegR2_Tarsus"
+   ]
+  },
+  "LegR2_Tarsus": {
+   "head": [
+    0.9439,
+    0.086,
+    0.4831
+   ],
+   "parent": "LegR2_Tibia",
+   "children": []
+  },
+  "LegR3_Coxa": {
+   "head": [
+    0.1345,
+    0.313,
+    0.195
+   ],
+   "parent": "Body",
+   "children": [
+    "LegR3_Femur"
+   ]
+  },
+  "LegR3_Femur": {
+   "head": [
+    0.2528,
+    0.333,
+    0.1212
+   ],
+   "parent": "LegR3_Coxa",
+   "children": [
+    "LegR3_Patella"
+   ]
+  },
+  "LegR3_Patella": {
+   "head": [
+    0.5484,
+    0.568,
+    -0.0633
+   ],
+   "parent": "LegR3_Femur",
+   "children": [
+    "LegR3_Tibia"
+   ]
+  },
+  "LegR3_Tibia": {
+   "head": [
+    0.7061,
+    0.513,
+    -0.1617
+   ],
+   "parent": "LegR3_Patella",
+   "children": [
+    "LegR3_Tarsus"
+   ]
+  },
+  "LegR3_Tarsus": {
+   "head": [
+    0.9426,
+    0.086,
+    -0.3093
+   ],
+   "parent": "LegR3_Tibia",
+   "children": []
+  },
+  "LegR4_Coxa": {
+   "head": [
+    0.106,
+    0.313,
+    0.075
+   ],
+   "parent": "Body",
+   "children": [
+    "LegR4_Femur"
+   ]
+  },
+  "LegR4_Femur": {
+   "head": [
+    0.1989,
+    0.333,
+    -0.072
+   ],
+   "parent": "LegR4_Coxa",
+   "children": [
+    "LegR4_Patella"
+   ]
+  },
+  "LegR4_Patella": {
+   "head": [
+    0.4311,
+    0.594,
+    -0.4395
+   ],
+   "parent": "LegR4_Femur",
+   "children": [
+    "LegR4_Tibia"
+   ]
+  },
+  "LegR4_Tibia": {
+   "head": [
+    0.5549,
+    0.539,
+    -0.6355
+   ],
+   "parent": "LegR4_Patella",
+   "children": [
+    "LegR4_Tarsus"
+   ]
+  },
+  "LegR4_Tarsus": {
+   "head": [
+    0.7407,
+    0.086,
+    -0.9295
+   ],
+   "parent": "LegR4_Tibia",
+   "children": []
+  }
+ }
+}

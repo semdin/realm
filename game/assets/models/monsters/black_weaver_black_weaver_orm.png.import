@@ -2,26 +2,25 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://c6yo8puvkyssd"
-path.s3tc="res://.godot/imported/black_weaver_black_weaver_rough.png-ef073589748fdfed70d525d43c3fe4bc.s3tc.ctex"
-path.etc2="res://.godot/imported/black_weaver_black_weaver_rough.png-ef073589748fdfed70d525d43c3fe4bc.etc2.ctex"
+uid="uid://cmi88jbfohnfy"
+path="res://.godot/imported/black_weaver_black_weaver_orm.png-2b294c8f511d462cb01d127fef93b3e4.ctex"
 metadata={
-"imported_formats": ["s3tc_bptc", "etc2_astc"],
-"vram_texture": true
+"vram_texture": false
 }
 generator_parameters={
-"md5": "19d9e7e40f7b83912928f42ff772a4a5"
+"md5": "043ddfca376a43ac0edcf78dedf2e486"
 }
 
 [deps]
 
-source_file="res://assets/models/monsters/black_weaver_black_weaver_rough.png"
-dest_files=["res://.godot/imported/black_weaver_black_weaver_rough.png-ef073589748fdfed70d525d43c3fe4bc.s3tc.ctex", "res://.godot/imported/black_weaver_black_weaver_rough.png-ef073589748fdfed70d525d43c3fe4bc.etc2.ctex"]
+source_file="res://assets/models/monsters/black_weaver_black_weaver_orm.png"
+dest_files=["res://.godot/imported/black_weaver_black_weaver_orm.png-2b294c8f511d462cb01d127fef93b3e4.ctex"]
 
 [params]
 
-compress/mode=2
+compress/mode=0
 compress/high_quality=false
+compress/high_quality_mode=0
 compress/lossy_quality=0.7
 compress/uastc_level=0
 compress/rdo_quality_loss=0.0
@@ -30,6 +29,8 @@ compress/normal_map=0
 compress/channel_pack=0
 mipmaps/generate=true
 mipmaps/limit=-1
+mipmaps/preserve_alpha_test_coverage=false
+mipmaps/alpha_test_threshold=0.5
 roughness/mode=0
 roughness/src_normal=""
 process/channel_remap/red=0

@@ -10,7 +10,7 @@ metadata={
 "vram_texture": true
 }
 generator_parameters={
-"md5": "0bfe2bd99fa80d257c5a423d9f79e7d5"
+"md5": "ca1fafd561b9316e78921bac79bcb758"
 }
 
 [deps]
@@ -22,6 +22,7 @@ dest_files=["res://.godot/imported/black_weaver_black_weaver_albedo.png-173db3ac
 
 compress/mode=2
 compress/high_quality=false
+compress/high_quality_mode=0
 compress/lossy_quality=0.7
 compress/uastc_level=0
 compress/rdo_quality_loss=0.0
@@ -30,6 +31,8 @@ compress/normal_map=0
 compress/channel_pack=0
 mipmaps/generate=true
 mipmaps/limit=-1
+mipmaps/preserve_alpha_test_coverage=false
+mipmaps/alpha_test_threshold=0.5
 roughness/mode=0
 roughness/src_normal=""
 process/channel_remap/red=0
