@@ -24107,12 +24107,12 @@
       "zone": "caverns_f2",
       "map": "spider_caverns",
       "area": [
-        52.0,
-        32.3,
+        58.0,
+        51.0,
         8.0,
         8.0
       ],
-      "y": 1526.1,
+      "y": 1526.0,
       "mob": "broodguard",
       "level": 30,
       "count": 3,
@@ -24133,12 +24133,12 @@
       "zone": "caverns_f2",
       "map": "spider_caverns",
       "area": [
-        58.2,
-        15.5,
+        76.0,
+        14.0,
         8.0,
         8.0
       ],
-      "y": 1526.1,
+      "y": 1526.0,
       "mob": "broodguard",
       "level": 29,
       "count": 3,
