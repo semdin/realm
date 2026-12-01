@@ -125,6 +125,19 @@ const FLINCH_SECONDS := 0.32
 const SHAKE_PUSH := 0.05
 const SHAKE_RATE := 62.0
 const HITSTOP_SECONDS := 0.055
+## A plain blow (no telegraph): its windup and recovery when mobs.json gives
+## none for the species (realm_rules creatures MELEE_TIMING / BOLT_TIMING).
+const MELEE_TIMING := Vector2(0.42, 0.35)
+const BOLT_TIMING := Vector2(0.55, 0.5)
+## From the start of the strike clip to its contact: CombatView holds the
+## blow's mark on the victim (number, sound, recoil) this long, so the bite
+## and the hurt land together.
+const STRIKE_LEAD := 0.08
+## A windup no blow came for (it missed, or hit someone out of view) strikes
+## this long after its end anyway.
+const STRIKE_GRACE := 0.25
+## The body freezes this long at the contact of a blow that landed.
+const STRIKE_HITSTOP := 0.06
 ## Heavy bodies give less (a boss barely rocks, a troll a little).
 const FLINCH_BOSS := 0.3
 ## The struck surface's hot rim (hit_flash.gdshader), fading over this long.
@@ -208,6 +221,15 @@ var _flinch_shake := 0.0
 var _flinch_t := FLINCH_SECONDS
 var _model_rest := Vector3.ZERO
 var _hitstop_until := 0.0
+## The plain blow's windup and recovery for this species (seconds), when the
+## drawn windup began, and when a landed strike reaches its contact (-1:
+## none pending).
+var plain_windup := MELEE_TIMING.x
+var plain_recovery := MELEE_TIMING.y
+var _windup_from := -1.0
+var _contact_at := -1.0
+## Strikes played (WorldAudio voices the attack on the strike, not the windup).
+var strikes := 0
 var _flashed: Array = []
 var _flash_t := FLASH_SECONDS
 
@@ -244,6 +266,9 @@ func setup(kind: int) -> bool:
 	is_boss = kind & BOSS_BIT != 0
 	enraged = kind & ENRAGED_BIT != 0
 	view = view_of(species).duplicate()
+	var timing := plain_timing(species)
+	plain_windup = timing.x
+	plain_recovery = timing.y
 	var path := String(view.get("boss_model", "")) if is_boss else ""
 	if path == "" or not ResourceLoader.exists(path):
 		path = String(view.get("model", ""))
@@ -448,6 +473,7 @@ func set_cc_anim_scale(pace: float) -> void:
 func drive(drawn: Vector3, yaw: float, state: int, delta: float) -> void:
 	if state == STATE_ATTACKING and self.state != STATE_ATTACKING:
 		attack_starts += 1
+		_attack_phase = ""
 	self.state = state
 	if _has_last and delta > 0.0:
 		var seen := Vector2(drawn.x - _last.x, drawn.z - _last.z).length() / delta
@@ -594,13 +620,90 @@ func hand_position() -> Vector3:
 				return skeleton.global_transform * skeleton.get_bone_global_pose(bone).origin
 	return global_position + Vector3.UP * maxf(1.5, head_height + 0.4)
 
-## An attack is anticipation then the strike, repeated while the state holds.
+## A plain blow: the windup clip stretched over the species' windup, then
+## the strike - when the server's blow arrives (strike(), from CombatView's
+## hit) so the bite lands with the hurt, or a little after the windup when no
+## blow comes. After the strike the body stands ready until its next windup.
 func _play_attack() -> void:
 	if anim_player == null:
 		return
-	if _attack_phase == "" or not anim_player.is_playing():
-		_attack_phase = "attack" if _attack_phase == "anticipation" else "anticipation"
-		_play(_attack_phase, 0.08)
+	var now := Time.get_ticks_msec() / 1000.0
+	if _contact_at >= 0.0 and now >= _contact_at:
+		_contact_at = -1.0
+		_hitstop_until = now + STRIKE_HITSTOP
+		_apply_speed()
+		set_process(true)
+	match _attack_phase:
+		"":
+			_attack_phase = "anticipation"
+			_windup_from = now
+			var clip := _clip("anticipation")
+			var length := anim_player.get_animation(clip).length if anim_player.has_animation(clip) else plain_windup
+			_restart("anticipation", 0.1, clampf(length / maxf(0.1, plain_windup), 0.5, 3.0))
+		"anticipation":
+			if now >= _windup_from + plain_windup + STRIKE_GRACE:
+				_strike(false)
+		"attack":
+			if not anim_player.is_playing() or anim_player.current_animation != _clip("attack"):
+				_attack_phase = "ready"
+				_play("idle", 0.2)
+
+## The server's plain blow from this body landed (CombatView, on its hit):
+## the strike plays from its start now, whatever the windup reached, and the
+## body freezes a beat at the contact. A telegraphed ability has its own.
+func strike() -> void:
+	if is_dead or anim_player == null or not _ability.is_empty() or _cc_pace <= 0.0:
+		return
+	if status & (StatusFX.STATUS_STUN | StatusFX.STATUS_KNOCKED):
+		return
+	_strike(true)
+
+## A creature's bolt leaves its body (CombatView, on the release): the throw's
+## strike plays now.
+func throw() -> void:
+	if is_dead or anim_player == null or not _ability.is_empty() or _cc_pace <= 0.0:
+		return
+	_strike(false)
+
+func _strike(landed: bool) -> void:
+	strikes += 1
+	_attack_phase = "attack"
+	var clip := _clip("attack")
+	var length := anim_player.get_animation(clip).length if anim_player.has_animation(clip) else 0.5
+	_restart("attack", 0.05, clampf(length / maxf(0.2, plain_recovery + STRIKE_LEAD), 1.0, 2.5))
+	if landed:
+		_contact_at = Time.get_ticks_msec() / 1000.0 + STRIKE_LEAD
+
+## `slot`'s clip from its start (play() alone carries on a clip already
+## playing).
+func _restart(slot: String, blend: float, speed: float) -> void:
+	var clip := _clip(slot)
+	if not anim_player.has_animation(clip):
+		return
+	_anim_speed = speed
+	anim_player.play(clip, blend)
+	anim_player.seek(0.0, true)
+	_apply_speed()
+
+## A species' plain windup and recovery (seconds): mobs.json `base` windup /
+## recovery, else the server's defaults for a melee or a bolt thrower.
+static var _timings: Dictionary = {}
+static func plain_timing(id: String) -> Vector2:
+	if _timings.has(id):
+		return _timings[id]
+	var timing := MELEE_TIMING
+	var table: Variant = ClassDB.class_call_static("RealmContent", "table", "mobs") \
+		if ClassDB.class_exists("RealmContent") else null
+	if table is Dictionary:
+		var mob: Variant = ((table as Dictionary).get("mobs", {}) as Dictionary).get(id, {})
+		if mob is Dictionary:
+			var base: Dictionary = (mob as Dictionary).get("base", {})
+			if base.get("windup") is float or base.get("windup") is int:
+				timing = Vector2(float(base["windup"]), float(base.get("recovery", MELEE_TIMING.y)))
+			elif (mob as Dictionary).has("bolt"):
+				timing = BOLT_TIMING
+	_timings[id] = timing
+	return timing
 
 func _clip(slot: String) -> String:
 	var table: Dictionary = ANIM_SETS.get(String(view.get("anim_set", "generic")), ANIM_SETS["generic"])

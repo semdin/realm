@@ -3465,6 +3465,19 @@
       "seconds": 0.406,
       "purpose": "anvil strike; bright bell chord (music model); and both layered",
       "source": "Sonniss GDC 2026 Game Audio Bundle, art/audio_sonniss/raw; ui_upgrade_success__x3.wav"
+    },
+    "player_hurt": {
+      "path": "assets/audio/character/hurt_impact.wav",
+      "bus": "sfx",
+      "gain_db": -5.0,
+      "pitch_variation": 0.07,
+      "loop": false,
+      "loop_mode": "disabled",
+      "spatial": false,
+      "sample_rate": 44100,
+      "seconds": 0.32,
+      "purpose": "A creature's blow lands on the player: a short punchy body knock with a crunch on top, no voice",
+      "source": "fal.ai elevenlabs/sound-effects/v3 crunch (first 0.22 s) layered over a numpy-synthesised 190->85 Hz body knock and noise click (2026-12-01)"
     }
   }
 }

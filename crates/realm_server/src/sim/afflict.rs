@@ -286,10 +286,24 @@ impl Sim {
                     .get::<Player>(source)
                     .map(|p| p.sheet.name.clone())
                     .unwrap_or_default();
-                self.duel_wound(player, source, damage, u8::MAX, 0, &by);
+                self.duel_wound(
+                    player,
+                    source,
+                    damage,
+                    realm_proto::control::SPELL_TICK,
+                    0,
+                    &by,
+                );
             } else {
                 // Venom is not armour's business: it bites flat.
-                self.wound_player(player, source, damage, 0.0, false, u8::MAX);
+                self.wound_player(
+                    player,
+                    source,
+                    damage,
+                    0.0,
+                    false,
+                    realm_proto::control::SPELL_TICK,
+                );
             }
         }
         if tick.is_multiple_of(RESTRAINT_FORGET_TICKS) {

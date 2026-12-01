@@ -1242,6 +1242,18 @@ impl Sim {
                 }
             }
         }
+        // The pack saw it fall: its mates in reach turn on the killer. A blow
+        // (or burn) that kills at once provokes no one (provoke is for the
+        // living), so without this a one-shot kill left the rest of the
+        // pack standing idle beside the corpse.
+        if let Some(k) = killer
+            && self
+                .world
+                .get::<Player>(k)
+                .is_some_and(|p| p.dead_until == 0)
+        {
+            self.assist(mob, k);
+        }
         let actor = killer
             .and_then(|k| self.world.get::<Player>(k))
             .map(|p| p.sheet.name.clone())

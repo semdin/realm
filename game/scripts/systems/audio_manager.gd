@@ -49,7 +49,7 @@ const SETTINGS_VERSION := 2
 const WARNING_PRIORITY := [
 	"boss_slam_cast", "boss_slam_release", "boss_death",
 	"spell_flame_wave_impact", "spell_shockwave_impact", "spell_ultimate_impact",
-	"ui_hit", "spell_ward_shield_impact",
+	"ui_hit", "spell_ward_shield_impact", "player_hurt",
 ]
 
 const MAX_SPATIAL_VOICES := 24
@@ -1267,6 +1267,15 @@ func music_voices() -> int:
 
 func play_hit() -> void:
 	play_sound_at("ui_hit", Vector3.ZERO, null, true)
+
+## A blow landed on the player, taking `share` of its health: the body
+## knock, louder and a little lower for a heavier blow.
+func play_hurt(share: float) -> void:
+	var player := play_sound_at("player_hurt", Vector3.ZERO, null, true)
+	if player != null:
+		var weight := clampf(share * 5.0, 0.0, 1.0)
+		player.set("volume_db", float(player.get("volume_db")) + lerpf(-4.0, 2.0, weight))
+		player.set("pitch_scale", float(player.get("pitch_scale")) * lerpf(1.06, 0.9, weight))
 
 ## The level-up cue is a small piece of music: the soundtrack ducks under it.
 func play_levelup() -> void:

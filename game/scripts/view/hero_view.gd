@@ -457,6 +457,12 @@ func set_cc_anim_scale(pace: float) -> void:
 ## the wand's forward snap lands `release_seconds` from now (the server's
 ## windup), with the casting arm aimed at `aim` (world space). `step` picks the
 ## basic chain's move (0..2).
+## A blow landed on this hero: the upper body gives way along `travel`
+## (world) and springs back (HitRecoilModifier); `strength` 0..1.
+func recoil(travel: Vector3, strength: float) -> void:
+	if anim != null and anim.hit_recoil != null and not dead:
+		anim.hit_recoil.kick(travel, strength)
+
 func play_cast(spell: String, aim: Vector3, release_seconds: float, step := 0) -> void:
 	if anim == null:
 		return

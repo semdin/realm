@@ -11,6 +11,9 @@ render_mode unshaded;
 uniform sampler2D noise : repeat_enable, filter_linear_mipmap, hint_default_white;
 uniform float strength : hint_range(0.0, 1.0) = 0.0;
 uniform float aspect = 1.7778;
+// A blow just landed (0..1, LowHpVignette.hurt): a quick blood-red bloom in
+// from the edges, whatever the health.
+uniform float hurt : hint_range(0.0, 1.0) = 0.0;
 
 void fragment() {
 	// How far in from the nearest border (0 at the edge, 0.5 at the centre),
@@ -43,5 +46,10 @@ void fragment() {
 	col = mix(col, ember, clamp(rim * (0.5 + 0.7 * pulse), 0.0, 1.0));
 	float a = (smoke * (0.5 + 0.3 * smoothstep(0.0, 0.2, inside)) + rim * 0.45) * (0.55 + 0.45 * strength)
 		* (0.85 + 0.2 * pulse);
+	// The blow's bloom: thin at the sides, deeper in the corners, torn by the
+	// same cloud map so it is never a clean frame.
+	float bloom = hurt * (1.0 - smoothstep(0.0, 0.13 * hurt + 0.03, max(e - 0.04 * flow, 0.0)));
+	col = mix(col, blood, clamp(bloom * (1.0 - smoke), 0.0, 1.0));
+	a = max(a, bloom * (0.45 + 0.25 * flow));
 	COLOR = vec4(col, clamp(a, 0.0, 0.7));
 }

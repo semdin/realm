@@ -107,6 +107,11 @@ var evades_shown := 0
 ## main.gd's camera: `hurt_shake.call(share)` jolts it a little when the
 ## player's own health drops by `share` of its maximum.
 var hurt_shake := Callable()
+## main.gd's edge vignette: `hurt_flash.call(share)` blooms the screen's edges
+## red for a moment when a blow lands on the player.
+var hurt_flash := Callable()
+## Creature blows drawn in step with their strike (the check reads it).
+var strikes_synced := 0
 ## Blows thrown back by the player's ward (the check reads it).
 var thrown_back := 0
 static var _boulder_scene: PackedScene = null
@@ -142,11 +147,27 @@ func show_event(event: Dictionary) -> void:
 		"telegraph_cancelled":
 			_end_telegraph(int(event["caster"]), false)
 		"hit":
-			_strike_lands(int(event["attacker"]))
+			var attacker := int(event["attacker"])
+			var ability := _telegraphs.has(attacker)
+			_strike_lands(attacker)
 			event = _named_blow(event)
-			if not _land(int(event["attacker"]), String(event["spell"]), Vector3.ZERO, int(event["target"]),
+			if _land(attacker, String(event["spell"]), Vector3.ZERO, int(event["target"]),
 					func(dir: Vector3): _hit(event, dir)):
-				_hit(event, _incoming(event))
+				return
+			# A creature's plain blow: its strike plays now and the victim
+			# takes the blow at the strike's contact (CreatureView.STRIKE_LEAD),
+			# so the bite and the hurt land together.
+			var beast: Variant = beasts.get(attacker)
+			if not ability and String(event["spell"]) == "" and not bool(event.get("tick", false)) \
+					and beast is CreatureView \
+					and is_instance_valid(beast) and int(event.get("amount", 0)) > 0:
+				(beast as CreatureView).strike()
+				strikes_synced += 1
+				get_tree().create_timer(CreatureView.STRIKE_LEAD).timeout.connect(func():
+					if is_inside_tree():
+						_hit(event, _incoming(event)))
+				return
+			_hit(event, _incoming(event))
 
 ## A creature's blow names no spell (the server's hit carries none for a
 ## creature): when the creature has a bolt in the air the blow is that bolt,
@@ -208,8 +229,12 @@ func _released(event: Dictionary) -> void:
 			_raise_ward(caster, hero, spell_id)
 		_:
 			if hero == null:
-				# A creature's bolt: the flash where it leaves the body.
+				# A creature's bolt: the flash where it leaves the body, the
+				# throw's strike on it.
 				creature_bolts += 1
+				var thrower: Variant = beasts.get(caster)
+				if thrower is CreatureView and is_instance_valid(thrower):
+					(thrower as CreatureView).throw()
 				SkillFX.play_cast(self, null, spell_id, from, dir)
 			elif spell_id == "basic_cast":
 				SkillFX.play_cast(self, hero, spell_id, from, dir, _house(caster))
@@ -310,10 +335,27 @@ func _hit(event: Dictionary, dir: Vector3) -> void:
 	if flags & FLAG_REFLECTED:
 		_thrown_back(event, dir)
 	_number(event)
-	if target == own_id or (attacker == own_id and (flags & FLAG_CRIT) != 0):
+	var amount := int(event.get("amount", 0))
+	var share := float(amount) / float(_seen_max) if _seen_max > 0 else 0.1
+	# a venom, burn, bleed or aura tick: its number and a soft thump, no blow
+	var tick := bool(event.get("tick", false))
+	if target == own_id and amount > 0 and not tick:
+		AudioManager.play_hurt(share)
+	elif (target == own_id and amount > 0) or (attacker == own_id and (flags & FLAG_CRIT) != 0):
 		AudioManager.play_hit()
-	if target == own_id and int(event.get("amount", 0)) > 0 and _seen_max > 0 and hurt_shake.is_valid():
-		hurt_shake.call(float(event["amount"]) / float(_seen_max))
+	if target == own_id and amount > 0 and _seen_max > 0 and not tick:
+		if hurt_shake.is_valid():
+			hurt_shake.call(share)
+		if hurt_flash.is_valid():
+			hurt_flash.call(share)
+	# A hero struck gives way along the blow (its own: by the health it cost).
+	var struck := _hero(target)
+	if struck != null and amount > 0 and attacker != target and not tick:
+		var travel := dir if dir.length_squared() > 0.0001 else _incoming(event)
+		struck.recoil(travel, clampf(0.6 + share * 3.0, 0.6, 1.2) if target == own_id else 0.6)
+		if spell_id == "" and drawn.has(target) and DisplayServer.get_name() != "headless" \
+				and not is_instance_valid(_wards.get(target)):
+			_blow_mark(drawn[target] as Vector3, travel)
 	if not drawn.has(target):
 		return
 	var beast: Variant = beasts.get(target)
@@ -332,6 +374,20 @@ func _hit(event: Dictionary, dir: Vector3) -> void:
 		ward.on_hit(contact)
 	if VFXLibrary.has_spell(spell_id) and _delivery(spell_id) != "projectile_aoe":
 		SkillFX.play_hit_on(self, _body(target), contact, feet.y, spell_id, dir, _house(attacker))
+
+## A creature's plain blow on a hero (no spell of its own to draw): a spray
+## of hot sparks and a quick small shock ring on the side it came from, at
+## chest height.
+func _blow_mark(feet: Vector3, travel: Vector3) -> void:
+	var flat := Vector3(travel.x, 0.0, travel.z)
+	flat = flat.normalized() if flat.length_squared() > 0.0001 else Vector3.FORWARD
+	var at := feet - flat * BODY_RADIUS * 0.8
+	FlipbookFX.play(self, at, [
+		{"atlas": "spark_burst_8x8_1k", "size": 0.62, "height": CHEST, "fps": 52.0,
+			"tint": Color(1.0, 0.78, 0.55), "opacity": 0.95, "roll": randf() * TAU},
+		{"atlas": "shockwave_8x8_1k", "size": 0.5, "height": CHEST, "fps": 64.0,
+			"tint": Color(1.0, 0.92, 0.85), "opacity": 0.55, "roll": randf() * TAU},
+	], {"life": 0.45, "name": "BlowMark"})
 
 ## How hard a hero's blow jolts the creature: [push, shake] (FLINCH_*).
 func _jolt(spell_id: String, attacker: int, flags: int) -> Array:

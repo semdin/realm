@@ -965,6 +965,9 @@ func _build_view() -> void:
 	add_child(camera)
 	combat = CombatView.new()
 	combat.hurt_shake = hurt_shake
+	combat.hurt_flash = func(share: float) -> void:
+		if vignette != null:
+			vignette.hurt(share)
 	combat.player = player
 	combat.heroes = heroes
 	combat.beasts = beasts

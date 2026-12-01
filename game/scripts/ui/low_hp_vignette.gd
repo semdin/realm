@@ -18,6 +18,9 @@ var session: Node
 var _material: ShaderMaterial
 ## The strength drawn now (0..1; the check reads it).
 var strength := 0.0
+## A blow's bloom at the edges (0..1), fading over HURT_FADE.
+var hurt_now := 0.0
+const HURT_FADE := 0.32
 
 func _init() -> void:
 	name = "LowHpVignette"
@@ -37,14 +40,21 @@ static func target_strength(hp: int, max_hp: int) -> float:
 	var missing := 1.0 - float(hp) / float(max_hp)
 	return clampf((missing - FROM) / (1.0 - FROM), 0.0, 1.0)
 
+## A blow on the player took `share` of its health: the edges bloom red for
+## a moment (stronger for a heavier blow; Settings' flash scales it).
+func hurt(share: float) -> void:
+	hurt_now = maxf(hurt_now, clampf(0.35 + share * 2.5, 0.35, 1.0) * clampf(GameSettings.flash_value(), 0.0, 1.0))
+
 func _process(delta: float) -> void:
 	if session == null:
 		return
 	var vitals: PackedInt32Array = session.vitals()
 	var want := target_strength(vitals[0], vitals[1]) if vitals.size() >= 2 else 0.0
 	strength = move_toward(strength, want, delta * EASE * maxf(0.15, absf(want - strength)))
-	visible = strength > 0.005
+	hurt_now = move_toward(hurt_now, 0.0, delta / HURT_FADE)
+	visible = strength > 0.005 or hurt_now > 0.005
 	if visible:
 		var view := get_viewport_rect().size
 		_material.set_shader_parameter("aspect", view.x / maxf(1.0, view.y))
 		_material.set_shader_parameter("strength", strength)
+		_material.set_shader_parameter("hurt", hurt_now)

@@ -1044,8 +1044,15 @@ impl Sim {
                     .get(&self.game.species[usize::from(m.species)].id)
             })
             .is_some_and(|c| c.mana_first);
-        // A creature's bolt names its spell; a swing or an ability none.
-        let spell = combat.spell(attack).map_or(u8::MAX, |s| s.index);
+        // A creature's bolt names its spell; a swing or an ability none; an
+        // aura's bite is a tick.
+        let spell = if attack == "poison" {
+            realm_proto::control::SPELL_TICK
+        } else {
+            combat
+                .spell(attack)
+                .map_or(realm_proto::control::SPELL_NONE, |s| s.index)
+        };
         self.wound_player(victim, attacker, amount, reflect_share, mana_first, spell)
     }
 

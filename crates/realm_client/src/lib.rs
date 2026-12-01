@@ -1692,6 +1692,10 @@ impl RealmSession {
                     d.set("target", &i64::from(target).to_variant());
                     d.set("attacker", &i64::from(attacker).to_variant());
                     d.set("spell", &name(spell).to_variant());
+                    d.set(
+                        "tick",
+                        &(spell == realm_proto::control::SPELL_TICK).to_variant(),
+                    );
                     d.set("amount", &i64::from(amount).to_variant());
                     d.set("flags", &i64::from(flags).to_variant());
                     d.set("hp", &i64::from(hp).to_variant());

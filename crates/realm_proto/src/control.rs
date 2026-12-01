@@ -74,6 +74,13 @@ pub const HIT_BURN: u8 = 32;
 pub const HIT_EVADE: u8 = 64;
 /// A ward sent the bolt back at its caster (the hit is on the caster).
 pub const HIT_REFLECTED: u8 = 128;
+
+/// A hit's `spell` when it names none: a creature's swing or ability.
+pub const SPELL_NONE: u8 = u8::MAX;
+/// A hit's `spell` for a tick, not a blow: venom, a burn, a bleed or a
+/// creature's aura (a client draws no strike or recoil for it). A client
+/// that does not know it reads it as SPELL_NONE (no spell has this index).
+pub const SPELL_TICK: u8 = u8::MAX - 1;
 use serde::{Deserialize, Serialize};
 
 /// Largest frame either side accepts; a peer sending more is closed.

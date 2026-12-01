@@ -88,6 +88,8 @@ var skeleton: Skeleton3D
 ## Masked upper-body cast layer (see cast_layer_modifier.gd for why the blend
 ## tree alone cannot do this).
 var cast_layer: CastLayerModifier
+## The upper body's give under a blow (HeroView.recoil), over the cast layer.
+var hit_recoil: HitRecoilModifier
 
 var current_state := ""
 var current_clip := ""
@@ -158,6 +160,9 @@ func setup(animation_player: AnimationPlayer, skeleton_node: Skeleton3D, host: N
 		cast_layer = CastLayerModifier.new()
 		cast_layer.name = "CastLayerModifier"
 		skeleton_node.add_child(cast_layer)
+		hit_recoil = HitRecoilModifier.new()
+		hit_recoil.name = "HitRecoilModifier"
+		skeleton_node.add_child(hit_recoil)
 	_set_weight("os_blend", 0.0)
 	_set_weight("cast_blend", 0.0)
 	for name in LOOPING:
@@ -515,7 +520,8 @@ func _on_skeleton_child(child: Node) -> void:
 		_set_layer_active(child, false)
 
 static func _set_layer_active(node: Node, on: bool) -> void:
-	if node is CastLayerModifier or node is WandGripModifier or node is BroomGripModifier:
+	if node is CastLayerModifier or node is WandGripModifier or node is BroomGripModifier \
+			or node is HitRecoilModifier:
 		(node as SkeletonModifier3D).active = on
 
 func tick(delta: float) -> void:

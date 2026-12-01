@@ -364,6 +364,10 @@ func _scan_creatures(me: Vector3) -> void:
 		e["dead"] = false
 		var attacked: bool = body.attack_starts != int(e["attacks"])
 		e["attacks"] = body.attack_starts
+		# the attack's voice goes with its strike (CreatureView.strikes), so
+		# the bite is heard as it lands, not at the windup
+		var struck: bool = body.strikes != int(e.get("strikes", body.strikes))
+		e["strikes"] = body.strikes
 		var closing: bool = body.state == CreatureView.STATE_MOVING and dist < AGGRO_REACH and dist < float(e["dist"]) - 0.2
 		e["dist"] = dist
 		if (attacked or body.state == CreatureView.STATE_ATTACKING) and dist < ON_PLAYER:
@@ -377,7 +381,7 @@ func _scan_creatures(me: Vector3) -> void:
 		if attacked or closing:
 			e["engaged_until"] = now + 6.0
 			engaged = true
-		if attacked:
+		if struck:
 			_voice(body, "attack", "attack")
 		elif engaged and body.state == CreatureView.STATE_MOVING and now >= float(e["next_move"]):
 			e["next_move"] = now + randf_range(0.9, 1.8)
