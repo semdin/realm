@@ -45,6 +45,7 @@ const Scatter = preload("res://maps/grounds/grounds_scatter.gd")
 ## Loaded when the solids are made, not preloaded: the precinct's labels name
 ## the I18n autoload, which a script run with -s compiles before it exists.
 const PRECINCT := "res://maps/grounds/grounds_precinct.gd"
+const SITES := "res://maps/grounds/grounds_sites.gd"
 const Layout = preload("res://maps/grounds/grounds_layout.gd")
 const GROUNDS_TERRAIN := "res://maps/grounds/grounds_terrain.tscn"
 const DungeonView = preload("res://maps/dng_common/dungeon_view.gd")
@@ -159,8 +160,10 @@ func _run() -> void:
 			"assets/terrain/grounds/scatter), sized from each model's mesh by game/maps/dng_common/map_solids.gd " +
 			"--write. Trunks boxed over their lowest 3 m inside the drawn bark, rocks inside their drawn shape. " +
 			"Solid to bodies, cut out of the navmesh, not ground for placing from the sky. Then the drawn sites' " +
-			"own solids: the barrow mouth's stones, and the Hearth Pavilion's floor (ground, not an obstacle; " +
-			"`remove` takes out the old world's slab it replaces). Applied by realm_worldc patch."),
+			"own solids: the barrow mouth's stones, the Hearth Pavilion's floor (ground, not an obstacle), the " +
+			"lake stair, its beach paving, the boathouse, its slip and jetty (GroundsSites.lake_solids: treads and " +
+			"floors ground, the rest obstacles); `remove` takes out the old world's pavilion slab, straight lake " +
+			"stair, boathouse and jetty they replace. Applied by realm_worldc patch."),
 			",\n".join(lines), ",\n".join(removed)]
 		failed = not _write(out_dir.path_join("grounds.json"), text, grounds.size()) or failed
 	quit(1 if failed else 0)
@@ -295,16 +298,27 @@ func _pavilion_solids() -> Dictionary:
 	root.add_child(terrain)
 	Layout.terrain = terrain
 	var out: Dictionary = load(PRECINCT).pavilion_solids()
+	var lake: Dictionary = load(SITES).lake_solids(_site_box)
 	Layout.terrain = null
 	terrain.queue_free()
-	if out.is_empty():
-		push_error("map grounds: the Hearth Pavilion's floor could not be measured (no terrain)")
+	if out.is_empty() or lake.is_empty():
+		push_error("map grounds: the Hearth Pavilion's floor or the lake stair could not be measured (no terrain)")
 		return {}
+	print("map grounds: %d lake stair and boathouse boxes" % lake["boxes"].size())
+	out["boxes"].append_array(lake["boxes"])
+	out["remove"].append_array(lake["remove"])
 	for b: Dictionary in out["boxes"]:
 		print("map grounds: %s centre %s half %s yaw %s" % [b["note"], b["center"], b["half"], b["yaw_deg"]])
 	for r: Dictionary in out["remove"]:
 		print("map grounds: remove %s %s..%s" % [r["note"], r["min"], r["max"]])
 	return out
+
+## A site's box in the patch format (yaw in degrees, Godot's: Basis(UP, yaw)).
+static func _site_box(center: Vector3, half: Vector3, yaw_deg: float, note: String, obstacle: bool) -> Dictionary:
+	return {"note": note,
+		"center": [snappedf(center.x, 0.01), snappedf(center.y, 0.01), snappedf(center.z, 0.01)],
+		"half": [snappedf(half.x, 0.01), snappedf(half.y, 0.01), snappedf(half.z, 0.01)],
+		"yaw_deg": snappedf(yaw_deg, 0.01), "obstacle": obstacle}
 
 ## A box dict in the patch format (yaw in radians, Godot's: Basis(UP, yaw)).
 static func _box(note: String, center: Vector3, half: Vector3, yaw: float) -> Dictionary:

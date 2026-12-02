@@ -14,14 +14,6 @@ static var _data: Dictionary = {}
 static var terrain: Node = null
 
 
-## The Terrain3D data's region files (1 m cells, REGION_SIZE square), read
-## without the node: a headless build (the collider patch, map_solids.gd) has
-## no terrain to ask, and the lake stair is laid on the same heights in both.
-const REGIONS_DIR := "res://assets/terrain/grounds/data/"
-const REGION_SIZE := 1024
-static var _regions: Dictionary = {}
-
-
 static func data() -> Dictionary:
 	if _data.is_empty():
 		var parsed: Variant = JSON.parse_string(FileAccess.get_file_as_string(PATH))
@@ -38,35 +30,6 @@ static func height_at(x: float, z: float) -> float:
 	if d == null:
 		return NAN
 	return float(d.call("get_surface_height", Vector3(x, 0.0, z)))
-
-
-## Ground height at (x, z) read from the terrain's region files, bilinear over
-## the 1 m vertex grid (NAN outside the regions). The same with or without the
-## Terrain3D node: what the drawing and the server's colliders both lay
-## the lake stair on.
-static func baked_height(x: float, z: float) -> float:
-	var x0 := floori(x)
-	var z0 := floori(z)
-	var fx := x - x0
-	var fz := z - z0
-	var a := _vertex(x0, z0)
-	var b := _vertex(x0 + 1, z0)
-	var c := _vertex(x0, z0 + 1)
-	var d := _vertex(x0 + 1, z0 + 1)
-	return lerpf(lerpf(a, b, fx), lerpf(c, d, fx), fz)
-
-
-static func _vertex(x: int, z: int) -> float:
-	var loc := Vector2i(floori(float(x) / REGION_SIZE), floori(float(z) / REGION_SIZE))
-	if not _regions.has(loc):
-		var file := REGIONS_DIR + "terrain3d%s%02d%s%02d.res" % [
-			"-" if loc.x < 0 else "_", absi(loc.x), "-" if loc.y < 0 else "_", absi(loc.y)]
-		var region: Resource = load(file) if ResourceLoader.exists(file) else null
-		_regions[loc] = region.call("get_height_map") if region != null else null
-	var img: Image = _regions[loc]
-	if img == null:
-		return NAN
-	return img.get_pixel(x - loc.x * REGION_SIZE, z - loc.y * REGION_SIZE).r
 
 
 ## Landmark position on the ground (x, ground y, z); Vector3.INF if unknown.

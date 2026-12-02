@@ -492,111 +492,541 @@ static func _greenhouse_materials(house: Node3D) -> void:
 
 # -------------------------------------------------- boathouse and lake stair
 
-static func _boathouse(parent: Node3D) -> void:
-	var b := Layout.landmark("boathouse")
-	if b == Vector3.INF:
-		return
-	var kit := ArchKit.new()
-	# boathouse on the shore, its open end towards the lake (south)
-	var c := Vector2(b.x, b.z + 4.0)
-	var span := Layout.ground_span(c, Vector2(8, 10))
-	var fy := maxf(span.y, 0.6) + 0.1
-	for sx in [-1, 1]:
-		kit.box(Vector3(c.x + sx * 3.8, (span.x - 1.0 + fy + 3.4) * 0.5, c.y), Vector3(0.5, fy + 3.4 - span.x + 1.0, 10.0), 0.0, "rubble")
-	kit.box(Vector3(c.x, (span.x - 1.0 + fy + 3.4) * 0.5, c.y - 5.0), Vector3(8.1, fy + 3.4 - span.x + 1.0, 0.5), 0.0, "rubble")
-	kit.gable(Vector3(c.x, fy + 3.4, c.y), Vector2(10.6, 8.6), 3.0, PI * 0.5, "roof", "wood", 0.5)
-	# jetty out over the water
-	for k in 10:
-		var z := c.y + 6.0 + k * 2.0
-		kit.box(Vector3(c.x, 0.55, z), Vector3(3.0, 0.2, 2.0), 0.0, "wood")
-		for sx in [-1, 1]:
-			kit.box(Vector3(c.x + sx * 1.4, -2.0, z), Vector3(0.25, 5.0, 0.25), 0.0, "timber", false)
-	# the stair down the cliff from the castle side
-	var stair := Layout.road("boathouse_stairs")
-	if not stair.is_empty():
-		_stair(kit, stair["points"], float(stair.get("width", 3.0)))
-	var mats := Mats.materials().duplicate()
-	mats.merge(_stair_materials())
-	var root := kit.finish(parent, mats, "Boathouse")
-	Mats.lamp_light(root, Vector3(c.x, fy + 2.6, c.y + 5.2), 1.0, 8.0)
-
-
-## Treads along a polyline that follow the ground downhill: every tread is a
-## solid block from its top down to the ground, rises are at most 0.3 m (under
-## the player's 0.45 m step-up), so the whole flight is walkable both ways.
-## The blocks are the server's (the pack was compiled from this same layout);
-## each is drawn as a body of big weathered ashlar under a paler tread slab
-## STAIR_CAP thick, the slab overhanging the step below by STAIR_NOSE and the
-## flanks by STAIR_LIP: the nosings' shadow lines and the light treads over
-## the darker risers read as steps from the shore, not as one slab.
-## Where the flight stands high over the cliff its flanks are buttressed every
-## STAIR_PIER_EVERY treads: piers STAIR_PIER_OUT proud of the flank, under the
-## tread level (outside the walked space).
+## The lake stair, from the road's end on the castle plateau down the cliff to
+## the boathouse beach (2026-12-02). The old one ran straight down the
+## layout's `boathouse_stairs` line at 0.3 m in 0.5: that line cannot lose the
+## cliff's 56 m, so it ended 17 m over the beach on a 22 m wall. This one is a
+## switchback found by a search over the terrain: straight flights rising
+## LAKE_RISE over LAKE_RUN (under a body's 0.45 m step), their turns winding
+## round a newel, the walking line LAKE_TURN out from its middle, so the
+## treads stay within ~8 m of the cliff all the way down. LAKE_PATH[0] -> [1]
+## is the plateau's paved approach from the road's end, LAKE_PATH[-1] the
+## foot on the beach; BEACH_PATH goes on to the boathouse's back door.
+## Every tread is a solid block founded under the lowest ground beneath it,
+## parapets stand on both flanks (the turns' outer one; the newel is their
+## inner), a gate arch over the head of the stair.
+## lake_plan() measures it all once, on Layout's ground: the drawing here
+## and the server's colliders (lake_solids(), written to the grounds' patch
+## by map_solids.gd with the terrain loaded) are the same blocks.
+const LAKE_PATH := [[-110.0, 80.0], [-126.0, 77.0], [-139.5, 73.9], [-150.4, 61.7], [-157.5, 77.6],
+	[-161.4, 59.7], [-168.4, 72.6], [-181.7, 56.0]]
+## The beach path leaves the foot straight on, between its lamp posts, and
+## only then turns back for the boathouse clear of the last flight's parapet.
+const BEACH_PATH := [[-181.7, 56.0], [-184.0, 53.2], [-187.5, 62.5], [-189.6, 72.4]]
+const LAKE_WIDTH := 2.8
+const LAKE_TURN := 2.6
+const LAKE_RUN := 0.45
+const LAKE_RISE := 0.36
+## A turn's newel: a round drum NEWEL_R across the turn's inner side. A
+## winder narrows towards its middle, and a body cannot climb a tread
+## shallower than its reach to the riser above (movement.rs step_up: about
+## 0.4 m at LAKE_RISE), so the drum takes the treads' steep inner ends
+## (their depth is LAKE_RUN * r / LAKE_TURN) and leaves the walkable part.
+const NEWEL_R := 2.2
+## A tread's top over the highest ground under it, its block's foot under the
+## lowest; the beach paving's slabs are longer and lower.
+const LAKE_CLEAR := 0.15
+const LAKE_FOUND := 1.0
+const PAVE_RUN := 0.9
+const PAVE_CLEAR := 0.08
+## Each tread is a block of big weathered ashlar under a paler slab STAIR_CAP
+## thick, overhanging the step below by STAIR_NOSE and the flanks by STAIR_LIP:
+## the nosings' shadow lines and the light treads over darker risers read as
+## steps from the shore.
 const STAIR_CAP := 0.12
 const STAIR_NOSE := 0.06
 const STAIR_LIP := 0.06
-const STAIR_PIER_EVERY := 14
-const STAIR_PIER_OUT := 0.45
-const STAIR_PIER_MIN := 2.5
-static func _stair(kit: ArchKit, pts: Array, width: float) -> void:
-	var samples: Array = []
-	for i in pts.size() - 1:
-		var a := Vector2(pts[i][0], pts[i][1])
-		var b := Vector2(pts[i + 1][0], pts[i + 1][1])
-		var n := maxi(1, int(a.distance_to(b) / 0.5))
-		for k in n:
-			samples.append(a.lerp(b, float(k) / n))
-	samples.append(Vector2(pts[-1][0], pts[-1][1]))
-	# the treads first (top, ground, ends), then their drawing: a nosing needs
-	# its neighbours' heights
-	var treads: Array = []
-	var prev_top := INF
-	for i in samples.size() - 1:
-		var p: Vector2 = samples[i]
-		var q: Vector2 = samples[i + 1]
-		var g := Layout.height_at(p.x, p.y)
-		if is_nan(g):
-			continue
-		var top := g + 0.15
-		if prev_top != INF and prev_top - top > 0.3:
-			top = prev_top - 0.3
-		prev_top = top
-		treads.append([p, q, top, g - 1.2])
-	for i in treads.size():
-		var p: Vector2 = treads[i][0]
-		var q: Vector2 = treads[i][1]
-		var top: float = treads[i][2]
-		var bottom: float = treads[i][3]
+## Parapets: thickness, height over the tread, the coping slab on top and its
+## overhang; founded this far under the ground at their foot.
+const PARAPET_T := 0.38
+const PARAPET_H := 0.95
+const COPING := 0.1
+const COPING_LIP := 0.05
+const PARAPET_FOUND := 0.6
+## The gate over the head of the stair: pillars (square), arch.
+const GATE_PILLAR := 0.8
+const GATE_SPRING := 2.7
+## The boathouse (VillageKit's kit building, built by build_village_kit.py) on
+## the beach, its water gate and slip to the lake (+z); the jetty beside it.
+const BOATHOUSE := "boathouse"
+const BOATHOUSE_AT := Vector2(-192.0, 78.6)
+const JETTY_X := -185.6
+const JETTY_Z := Vector2(82.6, 101.0)
+const JETTY_WIDTH := 2.4
+const JETTY_TOP := 1.2
+const SLIP_END := 91.0
+const SLIP_FOOT := -0.9
+const SLIP_WIDTH := 3.0
+
+const QUAD_OVERLAP := 0.015
+
+static var _lake_plan: Dictionary = {}
+
+
+static func _boathouse(parent: Node3D) -> void:
+	var plan := lake_plan()
+	if plan.is_empty():
+		return
+	var kit := ArchKit.new()
+	for t: Dictionary in plan["treads"]:
+		_draw_tread(kit, t)
+	for n: Dictionary in plan["newels"]:
+		_draw_newel(kit, n)
+	_draw_gate(kit, plan["gate"])
+	for post: Dictionary in plan["posts"]:
+		_draw_post(kit, post)
+	var house: Array = VillageKit.found(kit, BOATHOUSE, BOATHOUSE_AT, 0.0)
+	_draw_jetty(kit, plan)
+	var mats := Mats.materials().duplicate()
+	mats.merge(_stair_materials())
+	var root := kit.finish(parent, mats, "Boathouse")
+	if not house.is_empty():
+		VillageKit.place(root, [house], mats)
+	for at: Vector3 in plan["lamps"]:
+		Mats.lamp_light(root, at, 0.9, 7.5)
+
+
+## The lake stair, its beach paving, the jetty and the slip measured on the
+## ground, once: {treads: [{q: corners (back left, back right, front right,
+## front left), top, low, kind: "path" | "flight" | "turn", sides: the flanks
+## with a parapet (1 left, -1 right), nose: [behind, ahead]}], newels: [{c,
+## r, low, top}], gate: {at (the head's middle on the first tread), d, n,
+## top, low}, posts: the foot's two lamp posts [{at, low}], lamps (light
+## positions), jetty / slip floors}. {} with no ground to measure.
+static func lake_plan() -> Dictionary:
+	if not _lake_plan.is_empty():
+		return _lake_plan
+	if is_nan(Layout.height_at(LAKE_PATH[0][0], LAKE_PATH[0][1])):
+		return {}
+	var line := _walk_line(LAKE_PATH, LAKE_TURN, LAKE_RUN)
+	var treads := _treads(line["samples"], LAKE_CLEAR, LAKE_RISE)
+	var turn_treads := {}
+	for t: Dictionary in treads:
+		var turn: int = t["turn"]
+		t["kind"] = "path" if int(t["leg"]) == 0 else ("turn" if turn >= 0 else "flight")
+		if t["kind"] == "flight":
+			t["sides"] = [1, -1]
+		elif t["kind"] == "turn":
+			# the outer flank: away from the newel (a left turn's middle is on
+			# the left)
+			t["sides"] = [-int(signf(float(line["turns"][turn][1])))]
+			if not turn_treads.has(turn):
+				turn_treads[turn] = []
+			turn_treads[turn].append(t)
+		else:
+			t["sides"] = []
+	var newels: Array = []
+	for turn: int in turn_treads:
+		var c: Vector2 = line["turns"][turn][0]
+		var r := NEWEL_R
+		var top := -INF
+		for t: Dictionary in turn_treads[turn]:
+			top = maxf(top, float(t["top"]))
+		var low := INF
+		for k in 12:
+			var o := Vector2.from_angle(TAU * k / 12.0) * r
+			low = minf(low, Layout.height_at(c.x + o.x, c.y + o.y))
+		newels.append({"c": c, "r": r, "low": low - PARAPET_FOUND, "top": top + PARAPET_H + 0.35})
+	# the gate over the first flight's first tread; lamp posts by the foot
+	var first: Dictionary = {}
+	for t: Dictionary in treads:
+		if t["kind"] != "path":
+			first = t
+			break
+	var fq: PackedVector2Array = first["q"]
+	var gd := ((fq[2] + fq[3]) * 0.5 - (fq[0] + fq[1]) * 0.5).normalized()
+	var gate_at := (fq[0] + fq[1]) * 0.5
+	var gate := {"at": gate_at, "d": gd, "n": Vector2(-gd.y, gd.x), "top": float(first["top"])}
+	var gate_low := INF
+	for s: float in [-1.0, 1.0]:
+		var p: Vector2 = gate_at + gate["n"] * s * (LAKE_WIDTH * 0.5 + GATE_PILLAR * 0.5)
+		gate_low = minf(gate_low, _ground_min(p, GATE_PILLAR))
+	gate["low"] = gate_low - PARAPET_FOUND
+	var last: Dictionary = treads[-1]
+	var lq: PackedVector2Array = last["q"]
+	var posts: Array = []
+	for corner: Vector2 in [lq[2] + (lq[2] - lq[3]).normalized() * 0.45, lq[3] + (lq[3] - lq[2]).normalized() * 0.45]:
+		posts.append({"at": corner, "top": float(last["top"]), "low": _ground_min(corner, 0.6) - PARAPET_FOUND})
+	# the beach paving to the boathouse's back door
+	var beach := _treads(_walk_line(BEACH_PATH, 0.0, PAVE_RUN)["samples"], PAVE_CLEAR, LAKE_RISE)
+	for t: Dictionary in beach:
+		t["kind"] = "pave"
+		t["sides"] = []
+	treads.append_array(beach)
+	var lamps: Array = []
+	lamps.append(Vector3(gate_at.x, float(gate["top"]) + GATE_SPRING + 0.6, gate_at.y) + Vector3(gd.x, 0, gd.y) * 0.1)
+	for i in newels.size():
+		if i % 2 == 1:
+			var n: Dictionary = newels[i]
+			lamps.append(Vector3(n["c"].x, float(n["top"]) + 0.75, n["c"].y))
+	for p: Dictionary in posts:
+		lamps.append(Vector3(p["at"].x, float(p["top"]) + 1.75, p["at"].y))
+	lamps.append(Vector3(JETTY_X, JETTY_TOP + 3.0, JETTY_Z.y - 0.6))
+	_lake_plan = {"treads": treads, "newels": newels, "gate": gate, "posts": posts, "lamps": lamps}
+	return _lake_plan
+
+
+## The walking line of polyline `pts`, its turns (over 8 degrees) rounded to
+## radius `turn` (0: sharp corners): {samples: [[position, direction, turn
+## index or -1, leg]] about `run` apart along it (the end point last), turns:
+## [[middle, deviation]]}.
+static func _walk_line(pts: Array, turn: float, run: float) -> Dictionary:
+	var out: Array = []
+	var turns: Array = []
+	var cur := _xz(pts[0])
+	for i in range(1, pts.size()):
+		var b := _xz(pts[i])
+		var end := b
+		var arc: Array = []
+		if i < pts.size() - 1 and turn > 0.0:
+			var u := (b - _xz(pts[i - 1])).normalized()
+			var v := (_xz(pts[i + 1]) - b).normalized()
+			var dev := atan2(u.cross(v), u.dot(v))
+			if absf(dev) > deg_to_rad(8.0):
+				end = b - u * turn * tan(absf(dev) * 0.5)
+				var centre := end + Vector2(-u.y, u.x) * signf(dev) * turn
+				arc = [centre, (end - centre).angle(), dev]
+		var length := cur.distance_to(end)
+		if length > 0.05:
+			var d := (end - cur) / length
+			var n := maxi(1, roundi(length / run))
+			for k in n:
+				out.append([cur + d * length * k / n, d, -1, i - 1])
+		cur = end
+		if not arc.is_empty():
+			var centre: Vector2 = arc[0]
+			var a0: float = arc[1]
+			var dev: float = arc[2]
+			var m := maxi(1, roundi(turn * absf(dev) / run))
+			for k in m:
+				var ang := a0 + dev * k / m
+				out.append([centre + Vector2.from_angle(ang) * turn, Vector2(-sin(ang), cos(ang)) * signf(dev), turns.size(), i])
+			turns.append([centre, dev])
+			cur = centre + Vector2.from_angle(a0 + dev) * turn
+	out.append([cur, (cur - _xz(pts[-2])).normalized(), -1, pts.size() - 2])
+	return {"samples": out, "turns": turns}
+
+
+## A tread between each two samples of a walking line: its corners, its top
+## (`clear` over the highest ground under it, but never more than `rise` under
+## the one before: where the ground falls faster the flight stands proud of
+## it) and the lowest ground under it; the nosings where a neighbour is lower.
+static func _treads(samples: Array, clear: float, rise: float) -> Array:
+	var out: Array = []
+	var prev := INF
+	for k in samples.size() - 1:
+		var p: Vector2 = samples[k][0]
+		var q: Vector2 = samples[k + 1][0]
+		var np: Vector2 = _left(samples[k][1]) * LAKE_WIDTH * 0.5
+		var nq: Vector2 = _left(samples[k + 1][1]) * LAKE_WIDTH * 0.5
+		var quad := PackedVector2Array([p + np, p - np, q - nq, q + nq])
+		var lo := INF
+		var hi := -INF
+		for i in 4:
+			for f: float in [0.0, 0.25, 0.5, 0.75]:
+				var h := Layout.height_at(quad[i].lerp(quad[(i + 1) % 4], f).x, quad[i].lerp(quad[(i + 1) % 4], f).y)
+				lo = minf(lo, h)
+				hi = maxf(hi, h)
 		var mid := (p + q) * 0.5
-		var rot := atan2(-(q - p).y, (q - p).x)
-		var along := Vector3((q - p).x, 0.0, (q - p).y).normalized()
-		var length := p.distance_to(q) + 0.02
-		kit.box(Vector3(mid.x, (top - STAIR_CAP + bottom) * 0.5, mid.y), Vector3(length, top - STAIR_CAP - bottom, width), rot, "ashlar")
-		# the tread slab, nosed over whichever neighbour stands lower
-		var ahead := i + 1 < treads.size() and float(treads[i + 1][2]) < top - 0.02
-		var behind := i > 0 and float(treads[i - 1][2]) < top - 0.02
-		var nose_a := STAIR_NOSE if ahead else 0.0
-		var nose_b := STAIR_NOSE if behind else 0.0
-		var cap_at := Vector3(mid.x, top - STAIR_CAP * 0.5, mid.y) + along * (nose_a - nose_b) * 0.5
-		kit.box(cap_at, Vector3(length + nose_a + nose_b, STAIR_CAP, width + STAIR_LIP * 2.0), rot, "tread")
-		# a buttress pier on each flank where the flight stands high
-		var pier_top := top - STAIR_CAP - 0.2
-		if i % STAIR_PIER_EVERY == STAIR_PIER_EVERY / 2 and pier_top - bottom > STAIR_PIER_MIN:
-			var across := Vector3(-along.z, 0.0, along.x)
-			for sx: float in [-1.0, 1.0]:
-				var at := Vector3(mid.x, (pier_top + bottom) * 0.5, mid.y) + across * sx * (width * 0.5 + STAIR_PIER_OUT * 0.5)
-				kit.box(at, Vector3(1.2, pier_top - bottom, STAIR_PIER_OUT + 0.02), rot, "ashlar")
-				# a weathered cap over the pier's head
-				kit.box(at + Vector3.UP * ((pier_top - bottom) * 0.5 + 0.06) + across * sx * 0.02, Vector3(1.35, 0.12, STAIR_PIER_OUT + 0.1), rot, "tread")
+		var hm := Layout.height_at(mid.x, mid.y)
+		lo = minf(lo, hm)
+		hi = maxf(hi, hm)
+		var top := hi + clear
+		if prev != INF and prev - top > rise:
+			top = prev - rise
+		prev = top
+		out.append({"q": quad, "top": top, "low": lo, "turn": samples[k][2], "leg": samples[k][3]})
+	for i in out.size():
+		var top: float = out[i]["top"]
+		var behind := i > 0 and float(out[i - 1]["top"]) < top - 0.02
+		var ahead := i + 1 < out.size() and float(out[i + 1]["top"]) < top - 0.02
+		out[i]["nose"] = [STAIR_NOSE if behind else 0.0, STAIR_NOSE if ahead else 0.0]
+	return out
 
 
-## The lake stair's own surfaces (merged over the shared set for the boathouse
-## batch): the treads' pale sandstone and the flanks' big ashlar.
+## A tread: its block from under the ground to under the slab, the slab nosed
+## over a lower neighbour and lipped over the flanks, and its parapets.
+static func _draw_tread(kit: ArchKit, t: Dictionary) -> void:
+	var q: PackedVector2Array = t["q"]
+	var top: float = t["top"]
+	var low: float = float(t["low"]) - (0.3 if t["kind"] == "pave" else LAKE_FOUND)
+	var cap := STAIR_CAP if t["kind"] != "pave" else 0.1
+	_prism(kit, q, low, top - cap, "ashlar")
+	var back := ((q[0] + q[1]) * 0.5 - (q[2] + q[3]) * 0.5).normalized()
+	var nose: Array = t["nose"]
+	var slab := PackedVector2Array([
+		q[0] + back * float(nose[0]) + (q[0] - q[1]).normalized() * STAIR_LIP,
+		q[1] + back * float(nose[0]) + (q[1] - q[0]).normalized() * STAIR_LIP,
+		q[2] - back * float(nose[1]) + (q[2] - q[3]).normalized() * STAIR_LIP,
+		q[3] - back * float(nose[1]) + (q[3] - q[2]).normalized() * STAIR_LIP])
+	_prism(kit, slab, top - cap, top, "tread")
+	for side: int in t["sides"]:
+		var wall := _parapet_quad(q, side)
+		var foot := _ground_min((wall[0] + wall[2]) * 0.5, PARAPET_T) - PARAPET_FOUND
+		_prism(kit, wall, foot, top + PARAPET_H, "ashlar")
+		_prism(kit, _grow(wall, COPING_LIP), top + PARAPET_H, top + PARAPET_H + COPING, "tread")
+
+
+## The parapet's footprint along one flank of tread corners `q` (1 left, -1
+## right): the flank's edge and the same pushed PARAPET_T outwards.
+static func _parapet_quad(q: PackedVector2Array, side: int) -> PackedVector2Array:
+	var a := q[0] if side > 0 else q[1]
+	var b := q[3] if side > 0 else q[2]
+	var out_a := (q[0] - q[1]).normalized() * float(side)
+	var out_b := (q[3] - q[2]).normalized() * float(side)
+	return PackedVector2Array([a, b, b + out_b * PARAPET_T, a + out_a * PARAPET_T])
+
+
+## A turn's newel: the round core the turn winds about, its coping and a
+## lantern on top.
+static func _draw_newel(kit: ArchKit, n: Dictionary) -> void:
+	var c: Vector2 = n["c"]
+	var r: float = n["r"]
+	var low: float = n["low"]
+	var top: float = n["top"]
+	kit.cylinder(Vector3(c.x, low, c.y), r, top - low, "ashlar", 20)
+	kit.cylinder(Vector3(c.x, top, c.y), r + COPING_LIP * 2.0, COPING, "tread", 20)
+	_lantern(kit, Vector3(c.x, top + COPING, c.y))
+
+
+## The head of the stair: two pillars at the parapets' start and a round arch
+## of voussoirs between them, a lantern hung from the keystone.
+static func _draw_gate(kit: ArchKit, g: Dictionary) -> void:
+	var at: Vector2 = g["at"]
+	var d: Vector2 = g["d"]
+	var n: Vector2 = g["n"]
+	var top: float = g["top"]
+	var low: float = g["low"]
+	var rot := atan2(-d.y, d.x)
+	var half := LAKE_WIDTH * 0.5 + GATE_PILLAR * 0.5
+	for s: float in [-1.0, 1.0]:
+		var p := at + n * s * half
+		kit.box(Vector3(p.x, (low + top + GATE_SPRING) * 0.5, p.y), Vector3(GATE_PILLAR, top + GATE_SPRING - low, GATE_PILLAR), rot, "ashlar")
+		kit.box(Vector3(p.x, top + GATE_SPRING + 0.08, p.y), Vector3(GATE_PILLAR + 0.12, 0.16, GATE_PILLAR + 0.12), rot, "tread")
+	# the arch: voussoirs round a half circle from pillar to pillar
+	var across := Vector3(n.x, 0.0, n.y)
+	var along := Vector3(d.x, 0.0, d.y)
+	var centre := Vector3(at.x, top + GATE_SPRING + 0.16, at.y)
+	var radius := half
+	var count := 11
+	for k in count:
+		var a := PI * (k + 0.5) / count
+		var radial := across * cos(a) + Vector3.UP * sin(a)
+		var tangent := -across * sin(a) + Vector3.UP * cos(a)
+		var depth := 0.62 if k == count / 2 else 0.5
+		var size := Vector3(radius * PI / count + 0.03, 0.62 if k == count / 2 else 0.5, depth)
+		kit.obox(centre + radial * (radius - 0.02), size, Basis(tangent, radial, along), "tread" if k == count / 2 else "ashlar")
+	_lantern(kit, centre + Vector3.UP * (radius - 0.65), false)
+
+
+## A lamp post at the stair's foot.
+static func _draw_post(kit: ArchKit, p: Dictionary) -> void:
+	var at: Vector2 = p["at"]
+	var low: float = p["low"]
+	var top: float = float(p["top"]) + 1.1
+	kit.box(Vector3(at.x, (low + top) * 0.5, at.y), Vector3(0.6, top - low, 0.6), 0.0, "ashlar")
+	kit.box(Vector3(at.x, top + 0.05, at.y), Vector3(0.72, 0.1, 0.72), 0.0, "tread")
+	_lantern(kit, Vector3(at.x, top + 0.1, at.y))
+
+
+## A small iron lantern standing on `base` (or hanging from it): glass box,
+## pyramid cap, a finial.
+static func _lantern(kit: ArchKit, base: Vector3, standing: bool = true) -> void:
+	var foot := base if standing else base - Vector3.UP * 0.5
+	kit.box(foot + Vector3(0, 0.04, 0), Vector3(0.36, 0.08, 0.36), 0.0, "metal")
+	kit.box(foot + Vector3(0, 0.3, 0), Vector3(0.28, 0.44, 0.28), 0.0, "glass", false)
+	kit.pyramid(foot + Vector3(0, 0.52, 0), Vector2(0.34, 0.34), 0.24, 0.0, "metal", 0.03)
+	if not standing:
+		kit.box(foot + Vector3(0, 0.66, 0), Vector3(0.04, 0.3, 0.04), 0.0, "metal")
+
+
+## The jetty beside the boathouse out over the lake, on posts to the lake bed,
+## bollards and a lamp at its end; the slip out of the water gate, its planks
+## sloping into the water between two runners.
+static func _draw_jetty(kit: ArchKit, _plan: Dictionary) -> void:
+	var length := JETTY_Z.y - JETTY_Z.x
+	var boards := int(length / 0.5)
+	for k in boards:
+		var z := JETTY_Z.x + (k + 0.5) * length / boards
+		kit.box(Vector3(JETTY_X, JETTY_TOP - 0.06, z), Vector3(JETTY_WIDTH, 0.1, length / boards - 0.03), 0.0, "wood")
+	for sx: float in [-1.0, 1.0]:
+		kit.box(Vector3(JETTY_X + sx * (JETTY_WIDTH * 0.5 - 0.12), JETTY_TOP - 0.22, (JETTY_Z.x + JETTY_Z.y) * 0.5), Vector3(0.18, 0.22, length), 0.0, "timber")
+	var z := JETTY_Z.x + 0.4
+	while z < JETTY_Z.y:
+		for sx: float in [-1.0, 1.0]:
+			var x := JETTY_X + sx * (JETTY_WIDTH * 0.5 - 0.05)
+			var bed := Layout.height_at(x, z)
+			var foot := (bed if not is_nan(bed) else -16.0) - 0.5
+			kit.box(Vector3(x, (foot + JETTY_TOP + 0.35) * 0.5, z), Vector3(0.24, JETTY_TOP + 0.35 - foot, 0.24), 0.0, "timber")
+		z += 3.0
+	var post := Vector3(JETTY_X, JETTY_TOP, JETTY_Z.y - 0.6)
+	kit.box(post + Vector3(0.9, 1.5, 0), Vector3(0.14, 3.0, 0.14), 0.0, "metal")
+	_lantern(kit, post + Vector3(0.9, 3.0, 0))
+	# the slip
+	var floor_y := _slip_top()
+	var slip_from := BOATHOUSE_AT.y + VillageKit.size(BOATHOUSE).y * 0.5
+	var run := SLIP_END - slip_from
+	var pitch := atan2(floor_y - SLIP_FOOT, run)
+	var mid := Vector3(BOATHOUSE_AT.x, (floor_y + SLIP_FOOT) * 0.5 - 0.06, (slip_from + SLIP_END) * 0.5)
+	var basis := Basis(Vector3.RIGHT, pitch)
+	kit.obox(mid, Vector3(SLIP_WIDTH, 0.12, run / cos(pitch)), basis, "wood")
+	for sx: float in [-1.0, 1.0]:
+		kit.obox(mid + Vector3(sx * (SLIP_WIDTH * 0.5 + 0.1), 0.05, 0), Vector3(0.2, 0.26, run / cos(pitch)), basis, "timber")
+
+
+## The boathouse's floor, where its slip starts.
+static func _slip_top() -> float:
+	var sz := VillageKit.size(BOATHOUSE)
+	return Layout.ground_span(BOATHOUSE_AT, sz + Vector2(1.0, 1.0)).y + 0.15
+
+
+## The lake stair's surfaces (merged over the shared set for the boathouse
+## batch): the treads' and copings' pale sandstone, the blocks' big ashlar.
 static func _stair_materials() -> Dictionary:
 	return {
 		"tread": PBR.surface("medieval_blocks_03", Color(0.9, 0.88, 0.84), {"metres": 2.0}),
 		"ashlar": PBR.surface("large_sandstone_blocks_01", Color(0.7, 0.68, 0.64), {"metres": 4.5}),
 	}
+
+
+## The server's colliders for all of it (the grounds' patch, map_solids.gd):
+## {boxes, remove}. Treads and floors are ground; parapets, newels, the gate's
+## pillars, posts and the boathouse are obstacles. `remove` takes out the old
+## world's straight stair, boathouse and jetty. {} with no ground to measure.
+static func lake_solids(box: Callable) -> Dictionary:
+	var plan := lake_plan()
+	if plan.is_empty():
+		return {}
+	var boxes: Array = []
+	for t: Dictionary in plan["treads"]:
+		var q: PackedVector2Array = t["q"]
+		var top: float = t["top"]
+		var low: float = float(t["low"]) - (0.3 if t["kind"] == "pave" else LAKE_FOUND)
+		# a winding tread is a wedge: three strips across it, each boxed on
+		# its own middle's length
+		var strips := 3 if t["kind"] == "turn" else 1
+		for j in strips:
+			var f0 := float(j) / strips
+			var f1 := float(j + 1) / strips
+			var strip := PackedVector2Array([q[0].lerp(q[1], f0), q[0].lerp(q[1], f1), q[3].lerp(q[2], f1), q[3].lerp(q[2], f0)])
+			boxes.append(_quad_box(box, strip, low, top, false, "lake stair %s" % t["kind"]))
+		var sides: Array = t["sides"]
+		for side: int in sides:
+			var wall := _parapet_quad(q, side)
+			var foot := _ground_min((wall[0] + wall[2]) * 0.5, PARAPET_T) - PARAPET_FOUND
+			boxes.append(_quad_box(box, wall, foot, top + PARAPET_H + COPING, true, "lake stair parapet"))
+	for n: Dictionary in plan["newels"]:
+		var c: Vector2 = n["c"]
+		# an octagon round the drawn drum (faces just inside it): four bars,
+		# each two opposite faces long
+		var a := float(n["r"]) * 0.97
+		for k in 4:
+			boxes.append(box.call(Vector3(c.x, (float(n["low"]) + float(n["top"])) * 0.5, c.y),
+				Vector3(a, (float(n["top"]) - float(n["low"])) * 0.5, a * tan(PI / 8.0)), 45.0 * k, "lake stair newel", true))
+	var g: Dictionary = plan["gate"]
+	var gd: Vector2 = g["d"]
+	for s: float in [-1.0, 1.0]:
+		var p: Vector2 = g["at"] + g["n"] * s * (LAKE_WIDTH * 0.5 + GATE_PILLAR * 0.5)
+		var hi := float(g["top"]) + GATE_SPRING + 0.16
+		boxes.append(box.call(Vector3(p.x, (float(g["low"]) + hi) * 0.5, p.y), Vector3(GATE_PILLAR * 0.5, (hi - float(g["low"])) * 0.5, GATE_PILLAR * 0.5),
+			rad_to_deg(atan2(-gd.y, gd.x)), "lake stair gate pillar", true))
+	for p: Dictionary in plan["posts"]:
+		var at: Vector2 = p["at"]
+		var hi := float(p["top"]) + 1.2
+		boxes.append(box.call(Vector3(at.x, (float(p["low"]) + hi) * 0.5, at.y), Vector3(0.3, (hi - float(p["low"])) * 0.5, 0.3), 0.0, "lake stair post", true))
+	# the boathouse: its plinth and the kit's colliders (the walls' box, the
+	# roof's and crates' hulls as their bounds)
+	var m: Dictionary = VillageKit.manifest().get(BOATHOUSE, {})
+	var sz := VillageKit.size(BOATHOUSE)
+	var span := Layout.ground_span(BOATHOUSE_AT, sz + Vector2(1.0, 1.0))
+	var floor_y := span.y + 0.15
+	boxes.append(box.call(Vector3(BOATHOUSE_AT.x, (span.x - 1.0 + floor_y) * 0.5, BOATHOUSE_AT.y),
+		Vector3(sz.x * 0.5 + 0.3, (floor_y - span.x + 1.0) * 0.5, sz.y * 0.5 + 0.3), 0.0, "boathouse plinth", false))
+	var cols: Dictionary = m.get("colliders", {})
+	for b: Array in cols.get("boxes", []):
+		boxes.append(box.call(Vector3(BOATHOUSE_AT.x + float(b[0]), floor_y + float(b[1]), BOATHOUSE_AT.y + float(b[2])),
+			Vector3(float(b[3]), float(b[4]), float(b[5])) * 0.5, 0.0, "boathouse", true))
+	for hull: Array in cols.get("hulls", []):
+		var lo := Vector3(INF, INF, INF)
+		var hi := Vector3(-INF, -INF, -INF)
+		for p: Array in hull:
+			var v := Vector3(float(p[0]), float(p[1]), float(p[2]))
+			lo = lo.min(v)
+			hi = hi.max(v)
+		boxes.append(box.call(Vector3(BOATHOUSE_AT.x, floor_y, BOATHOUSE_AT.y) + (lo + hi) * 0.5, (hi - lo) * 0.5, 0.0, "boathouse roof", true))
+	# the jetty's deck (ground) and the slip, stepped
+	var length := JETTY_Z.y - JETTY_Z.x
+	boxes.append(box.call(Vector3(JETTY_X, JETTY_TOP - 0.2, (JETTY_Z.x + JETTY_Z.y) * 0.5), Vector3(JETTY_WIDTH * 0.5, 0.2, length * 0.5), 0.0, "jetty deck", false))
+	var slip_top := _slip_top()
+	var slip_from := BOATHOUSE_AT.y + sz.y * 0.5
+	var steps := int((SLIP_END - slip_from) / 0.5)
+	for k in steps:
+		var z0 := slip_from + k * (SLIP_END - slip_from) / steps
+		var z1 := slip_from + (k + 1) * (SLIP_END - slip_from) / steps
+		var y := lerpf(slip_top, SLIP_FOOT, (z1 - slip_from) / (SLIP_END - slip_from))
+		boxes.append(box.call(Vector3(BOATHOUSE_AT.x, y - 0.3, (z0 + z1) * 0.5), Vector3(SLIP_WIDTH * 0.5, 0.3, (z1 - z0) * 0.5), 0.0, "boathouse slip", false))
+	var remove := [{"note": "the old world's straight lake stair, its boathouse and jetty (redrawn as the switchback, the kit boathouse and the new jetty)",
+		"min": [-195.5, -1.0, 62.0], "max": [-109.0, 60.0, 94.0]}]
+	return {"boxes": boxes, "remove": remove}
+
+
+## A collider box over quad `q` (four corners in order) from y0 to y1: centred
+## on it, its length the mean of the two long edges, turned along them, and
+## QUAD_OVERLAP longer and wider each way: the patch rounds to 1 cm, and
+## neighbouring treads' boxes rounded short left millimetre gaps a ray down
+## fell through to the ground.
+static func _quad_box(box: Callable, q: PackedVector2Array, y0: float, y1: float, obstacle: bool, note: String) -> Dictionary:
+	var back := (q[0] + q[1]) * 0.5
+	var front := (q[2] + q[3]) * 0.5
+	var d := (front - back).normalized()
+	var length := (q[0].distance_to(q[3]) + q[1].distance_to(q[2])) * 0.5
+	var width := ((q[0].distance_to(q[1]) + q[3].distance_to(q[2])) * 0.5)
+	var c := (back + front) * 0.5
+	return box.call(Vector3(c.x, (y0 + y1) * 0.5, c.y), Vector3(length * 0.5 + QUAD_OVERLAP, (y1 - y0) * 0.5, width * 0.5 + QUAD_OVERLAP),
+		rad_to_deg(atan2(-d.y, d.x)), note, obstacle)
+
+
+## A prism standing on quad `q` (x, z corners in order) from y0 to y1.
+static func _prism(kit: ArchKit, q: PackedVector2Array, y0: float, y1: float, key: String) -> void:
+	var c := (q[0] + q[1] + q[2] + q[3]) * 0.25
+	var inside := Vector3(c.x, (y0 + y1) * 0.5, c.y)
+	var lo: Array[Vector3] = []
+	var hi: Array[Vector3] = []
+	for p in q:
+		lo.append(Vector3(p.x, y0, p.y))
+		hi.append(Vector3(p.x, y1, p.y))
+	kit.quad(key, hi[0], hi[1], hi[2], hi[3], inside)
+	for i in 4:
+		var j := (i + 1) % 4
+		kit.quad(key, lo[i], lo[j], hi[j], hi[i], inside)
+
+
+## Quad `q` (near right-angled) grown by `by` on every side.
+static func _grow(q: PackedVector2Array, by: float) -> PackedVector2Array:
+	var out := PackedVector2Array()
+	for i in 4:
+		var a := (q[i] - q[(i + 3) % 4]).normalized()
+		var b := (q[i] - q[(i + 1) % 4]).normalized()
+		out.append(q[i] + (a + b).normalized() * by * sqrt(2.0))
+	return out
+
+
+## The lowest ground within `size` of `at` (a square's corners and middle).
+static func _ground_min(at: Vector2, size: float) -> float:
+	var lo := Layout.height_at(at.x, at.y)
+	for o: Vector2 in [Vector2(-1, -1), Vector2(1, -1), Vector2(1, 1), Vector2(-1, 1)]:
+		var p := at + o * size * 0.5
+		lo = minf(lo, Layout.height_at(p.x, p.y))
+	return lo
+
+
+static func _xz(p: Array) -> Vector2:
+	return Vector2(float(p[0]), float(p[1]))
+
+
+## The left of direction d (x, z): the side a turn to the left winds about.
+static func _left(d: Vector2) -> Vector2:
+	return Vector2(-d.y, d.x)
 
 
 # ------------------------------------------------------------------ station
