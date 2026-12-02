@@ -366,6 +366,29 @@ impl Sim {
 }
 
 impl Sim {
+    /// The way from `pos` to the axis of the map's shaft (its `voids`) on
+    /// the level, unit length; None on a map without one, or on the axis.
+    pub(super) fn toward_shaft(&self, pos: Vec3) -> Option<Vec3> {
+        let offset = if self.instanced {
+            offset_of(self.copy_of(pos))
+        } else {
+            Vec3::ZERO
+        };
+        self.game
+            .voids
+            .iter()
+            .map(|v| {
+                Vec3::new(
+                    v.center.0 + offset.x - pos.x,
+                    0.0,
+                    v.center.1 + offset.z - pos.z,
+                )
+            })
+            .min_by(|a, b| a.length_squared().total_cmp(&b.length_squared()))
+            .filter(|d| d.length_squared() > 0.01)
+            .map(Vec3::normalize)
+    }
+
     // -------------------------------------------------------------- souls
 
     /// The souls freed in the run of the copy `pos` stands in (0 outside one).

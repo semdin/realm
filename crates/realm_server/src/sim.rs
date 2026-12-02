@@ -344,6 +344,9 @@ struct Mob {
     parts: Vec<(Entity, String)>,
     /// A boss's fight phase (patterns with a higher min_phase wait).
     phase: u8,
+    /// A dungeon run's creature fighting a party of one (a boss pattern's
+    /// solo rest).
+    solo: bool,
 }
 
 /// What one client has been sent.
@@ -845,6 +848,7 @@ impl Sim {
                     part_of: None,
                     parts: Vec::new(),
                     phase: 1,
+                    solo: false,
                 };
                 let entity = self.world.spawn(mob).id();
                 let id = self.new_id(entity);

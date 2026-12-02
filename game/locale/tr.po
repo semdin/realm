@@ -6446,3 +6446,18 @@ msgstr "Koro yeniden yükseliyor!"
 
 msgid "The Choir falls silent."
 msgstr "Koro susuyor."
+
+msgid "The Turnkey"
+msgstr "Anahtarcı"
+
+msgid "Keys rattle on the ring below: the Turnkey turns from his cells."
+msgstr "Aşağıdaki halkada anahtarlar şıngırdıyor: Anahtarcı hücrelerinden dönüyor."
+
+msgid "The Turnkey falls. His ring of keys rolls over the edge and rings all the way down."
+msgstr "Anahtarcı düşüyor. Anahtar halkası kenardan yuvarlanıyor, dibe inene dek çınlıyor."
+
+msgid "Turnkey's Key"
+msgstr "Anahtarcı'nın Anahtarı"
+
+msgid "A heavy iron key off the Turnkey's ring, cold as well water. The sealed barrow over the Morhal Well opens to it on the harder descents."
+msgstr "Anahtarcı'nın halkasından düşmüş ağır bir demir anahtar, kuyu suyu kadar soğuk. Morhal Kuyusu'nun üstündeki mühürlü höyük, daha zorlu inişlerde bu anahtarla açılır."

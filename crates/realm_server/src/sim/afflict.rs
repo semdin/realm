@@ -15,6 +15,9 @@ use realm_sim::{SIM_HZ, Vec3};
 
 use super::{Entity, Mob, MobMode, Player, Sim, planar_distance};
 
+/// A body reeled in on a chain comes to a stop this far from the creature.
+const REEL_STOP: f32 = 2.2;
+
 /// A restraint this long past is dropped from snapshots (no input that
 /// could still be replayed is that old).
 const RESTRAINT_FORGET_TICKS: u32 = 120;
@@ -188,6 +191,27 @@ impl Sim {
             .world
             .get::<Player>(victim)
             .map_or(1.0, |p| self.despair_share(p.body.pos));
+        // the Morhal Well's Turnkey: heaved toward the shaft's axis, or
+        // reeled in on his chain to stop beside him
+        let at = self.world.get::<Player>(victim).map(|p| p.body.pos);
+        let mut inward = if riders.inward == 0.0 {
+            Vec3::ZERO
+        } else {
+            at.and_then(|p| self.toward_shaft(p))
+                .map_or(Vec3::ZERO, |d| d * riders.inward)
+        };
+        if riders.reel > 0.0
+            && let (Some(p), Some(m)) = (at, self.world.get::<Mob>(attacker).map(|m| m.pos))
+        {
+            let to = Vec3::new(m.x - p.x, 0.0, m.z - p.z);
+            let d = to.length();
+            let speed = (2.0 * realm_sim::movement::SHOVE_DECAY * (d - REEL_STOP).max(0.0))
+                .sqrt()
+                .min(riders.reel);
+            if d > 0.01 {
+                inward += to / d * speed;
+            }
+        }
         let Some(mut p) = self.world.get_mut::<Player>(victim) else {
             return;
         };
@@ -204,7 +228,7 @@ impl Sim {
             p.restraint.lock(now, now + ticks(riders.stun_ms));
             locked = true;
         }
-        if riders.push != 0.0 || riders.lift != 0.0 {
+        if riders.push != 0.0 || riders.lift != 0.0 || inward != Vec3::ZERO {
             let away = Vec3::new(p.body.pos.x - from.x, 0.0, p.body.pos.z - from.z);
             let away = if away.length_squared() > 1.0e-4 {
                 away.normalize()
@@ -212,7 +236,7 @@ impl Sim {
                 Vec3::ZERO
             };
             if !p.body.mounted {
-                p.body.shove = away * riders.push;
+                p.body.shove = away * riders.push + inward;
                 if riders.lift > 0.0 {
                     p.body.vel.y = riders.lift;
                     p.body.on_floor = false;
@@ -226,7 +250,10 @@ impl Sim {
                 // was and read as a prediction error).
                 p.life = p.life.wrapping_add(1);
             }
-            let lock = ticks(shove_lock_ms(riders.push, riders.lift));
+            let lock = ticks(shove_lock_ms(
+                riders.push.abs().max(inward.length()),
+                riders.lift,
+            ));
             p.afflictions.knock_until = p.afflictions.knock_until.max(tick + lock);
             p.restraint.lock(now, now + lock);
             locked = true;

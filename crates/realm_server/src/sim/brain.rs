@@ -622,6 +622,41 @@ impl Sim {
                         }
                     }
 
+                    // A boss that keeps to its floor never follows a target
+                    // off it (thrown down a shaft): one on its floor takes
+                    // over, or it waits at home, on guard and unhealed, for
+                    // the target to climb back. A blow under way still lands.
+                    if let Some(d) = boss_def.filter(|d| d.keeps_floor > 0.0)
+                        && mob.attack.is_none()
+                        && (tpos.y - mob.home.y).abs() > d.keeps_floor
+                    {
+                        let home_y = mob.home.y;
+                        let near = cells_around(mob.pos, 1)
+                            .flat_map(|c| player_cells[c].iter().copied())
+                            .filter(|&(e, p)| {
+                                e != target
+                                    && (p.y - home_y).abs() <= d.keeps_floor
+                                    && !protected(p)
+                            })
+                            .min_by(|a, b| {
+                                (a.1 - mob.pos)
+                                    .length_squared()
+                                    .total_cmp(&(b.1 - mob.pos).length_squared())
+                            });
+                        if let Some((other, _)) = near {
+                            mob.mode = MobMode::Chase(other);
+                            mob.mind.locked_until = tick + ticks(BOSS_TARGET_LOCK_MS);
+                            continue;
+                        }
+                        let home = mob.home;
+                        let moved = planar_distance(mob.pos, home) > HOME_RADIUS
+                            && walk.step(&mut mob, home, move_speed * pace, 0.3, tick, Vec3::ZERO);
+                        if !moved {
+                            mob.yaw = yaw_of(flat_dir(mob.pos, tpos));
+                        }
+                        mob.state = if moved { STATE_MOVING } else { STATE_IDLE };
+                        continue;
+                    }
                     // Its health crossing into a boss's next phase: the
                     // phase's opener goes before anything else.
                     if let Some(def) = boss_def
@@ -738,8 +773,13 @@ impl Sim {
                                 choose(&rules.mobs, style, &mut mob, dist, sight, tick)
                             });
                             if let Some(ab) = pick.and_then(|i| rules.mobs.ability(i)) {
-                                if ab.rest_ms > 0 {
-                                    mob.set_thrown_ready(ab.index, tick + ticks(ab.rest_ms));
+                                let rest = if mob.solo && ab.solo_rest_ms > 0 {
+                                    ab.solo_rest_ms
+                                } else {
+                                    ab.rest_ms
+                                };
+                                if rest > 0 {
+                                    mob.set_thrown_ready(ab.index, tick + ticks(rest));
                                 }
                                 mob.mind.last = Some(ab.index);
                                 mob.mind.rush_until = 0;
@@ -1535,6 +1575,7 @@ impl Sim {
             part_of: None,
             parts: Vec::new(),
             phase: 1,
+            solo: false,
         };
         let entity = self.world.spawn(mob).id();
         let id = self.new_id(entity);

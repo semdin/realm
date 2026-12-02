@@ -934,6 +934,15 @@
     "icon": "queen_seal",
     "slots": []
   },
+  "morhal_key": {
+    "id": "morhal_key",
+    "name": "Turnkey's Key",
+    "type": "material",
+    "desc": "A heavy iron key off the Turnkey's ring, cold as well water. The sealed barrow over the Morhal Well opens to it on the harder descents.",
+    "rarity": "epic",
+    "icon": "morhal_key",
+    "slots": []
+  },
   "hearth_dust": {
     "id": "hearth_dust",
     "name": "Hearth Dust",

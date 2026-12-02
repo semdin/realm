@@ -404,6 +404,9 @@ func apply_info(info: Dictionary) -> void:
 		head_height = maxf(0.0, float(data["label_y"]) * size - 0.45)
 	if data.has("walk_speed"):
 		view["walk_speed"] = float(data["walk_speed"])
+	# its own dressing over the species' boss body (the Turnkey's chains)
+	if data.has("dress") and get_node_or_null("BossDress") == null:
+		BossDress.apply(self, model, String(data["dress"]))
 	# A status look already on the body was fitted to its old size.
 	var fx := get_node_or_null("StatusFX")
 	if fx != null:
@@ -618,6 +621,13 @@ func hand_position() -> Vector3:
 			var bone := skeleton.find_bone("RightHand")
 			if bone >= 0:
 				return skeleton.global_transform * skeleton.get_bone_global_pose(bone).origin
+			# a rig without hands (the pallids): the right forearm's end
+			var fore := skeleton.find_bone("ForeArm.R")
+			var upper := skeleton.find_bone("UpperArm.R")
+			if fore >= 0 and upper >= 0:
+				var f := skeleton.global_transform * skeleton.get_bone_global_pose(fore)
+				var u := skeleton.global_transform * skeleton.get_bone_global_pose(upper).origin
+				return f.origin + f.basis.y.normalized() * u.distance_to(f.origin) * 0.95
 	return global_position + Vector3.UP * maxf(1.5, head_height + 0.4)
 
 ## A plain blow: the windup clip stretched over the species' windup, then

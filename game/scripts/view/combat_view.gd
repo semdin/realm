@@ -64,6 +64,10 @@ const BOULDER_MODEL := "res://assets/models/vegetation/rock_boulder.glb"
 const BOULDER_SIZE := 1.5
 const BOULDER_FLIGHT := 0.55
 const BOULDER_ARC := 5.0
+## A hook on a chain (the Morhal Well's Turnkey): it flies out over this last
+## stretch of the windup, and after the release reels back in this long.
+const CHAIN_FLIGHT := 0.35
+const CHAIN_REEL := 0.45
 ## Longest a landing bolt takes to reach where it struck.
 const LAND_SECONDS := 0.25
 
@@ -93,6 +97,8 @@ var _wards := {}
 ## Telegraphs by caster entity id: {warning, start, release, recovery, data,
 ## rock, from}.
 var _telegraphs := {}
+## Hooks reeling back after their release: {chain, hook, caster, from, t}.
+var _reeling: Array = []
 ## A creature's hit this many ticks before its telegraph's release tick is
 ## the telegraph landing.
 const RELEASE_SLACK := 4.0
@@ -597,6 +603,9 @@ func _telegraph(event: Dictionary) -> void:
 		boulders_thrown += 1
 		if DisplayServer.get_name() != "headless":
 			entry["rock"] = _boulder()
+	if String(event.get("flight", "")) == "chain" and DisplayServer.get_name() != "headless":
+		entry["chain"] = ChainLine.make(self, 0.2, 200)
+		entry["hook"] = ChainLine.hook(self)
 	var hz := float(RealmInfo.sim_hz())
 	var beast: Node = beasts.get(caster)
 	if beast != null and is_instance_valid(beast):
@@ -616,6 +625,15 @@ func _end_telegraph(caster: int, landed: bool, quiet := false) -> void:
 	var rock: Variant = entry.get("rock")
 	if is_instance_valid(rock):
 		(rock as Node).queue_free()
+	var chain: Variant = entry.get("chain")
+	if is_instance_valid(chain):
+		if landed:
+			var data: Dictionary = entry["data"]
+			_reeling.append({"chain": chain, "hook": entry["hook"], "caster": caster,
+				"from": (data["center"] as Vector3) + Vector3.UP * 0.9, "t": 0.0})
+		else:
+			(chain as Node).queue_free()
+			(entry["hook"] as Node).queue_free()
 	if landed:
 		telegraphs_released += 1
 		if is_instance_valid(warning):
@@ -692,6 +710,8 @@ func _drive_telegraph(caster: int, entry: Dictionary, now: float) -> void:
 	var warning: Variant = entry.get("warning")
 	if is_instance_valid(warning):
 		(warning as GroundWarning).set_progress((now - float(entry["start"])) / span)
+	if is_instance_valid(entry.get("chain")):
+		_drive_chain(caster, entry, (release - now) / float(RealmInfo.sim_hz()))
 	var rock: Variant = entry.get("rock")
 	if not is_instance_valid(rock):
 		return
@@ -712,7 +732,50 @@ func _drive_telegraph(caster: int, entry: Dictionary, now: float) -> void:
 	node.global_position = from.lerp(center, t) + Vector3.UP * sin(t * PI) * BOULDER_ARC
 	node.rotation = Vector3(t * 7.0, 0.0, t * 3.0)
 
+## The thrower's hand (or over its head).
+func _hand_of(caster: int) -> Vector3:
+	var beast: Node = beasts.get(caster)
+	if beast != null and is_instance_valid(beast):
+		return beast.hand_position()
+	return (drawn.get(caster, Vector3.ZERO) as Vector3) + Vector3.UP * 3.0
+
+## A hook in the thrower's hand, swung out over the last CHAIN_FLIGHT of the
+## windup to land on the warning's centre at the release, its chain paying
+## out behind it.
+func _drive_chain(caster: int, entry: Dictionary, left: float) -> void:
+	var hand := _hand_of(caster)
+	var center: Vector3 = ((entry["data"] as Dictionary)["center"] as Vector3) + Vector3.UP * 0.9
+	var t := clampf(1.0 - left / CHAIN_FLIGHT, 0.0, 1.0)
+	# before the throw it swings low from the hand
+	var tip := hand + Vector3.DOWN * 0.9 if t <= 0.0 else hand.lerp(center, t * t * (3.0 - 2.0 * t))
+	_lay_hook(entry["chain"], entry["hook"], hand, tip, 0.05 * hand.distance_to(tip) * (1.0 - t * 0.7))
+
+func _lay_hook(chain: ChainLine, hook: Node3D, hand: Vector3, tip: Vector3, sag: float) -> void:
+	chain.lay(ChainLine.sag(hand, tip, sag, 12))
+	var dir := tip - hand
+	hook.global_position = tip
+	if Vector2(dir.x, dir.z).length() > 0.05:
+		hook.global_transform.basis = Basis.looking_at(dir.normalized(), Vector3.UP, true).scaled(Vector3.ONE * 1.4)
+
+## Hooks reel back to the hand after the release, then go.
+func _process_reeling(delta: float) -> void:
+	for i in range(_reeling.size() - 1, -1, -1):
+		var r: Dictionary = _reeling[i]
+		r["t"] = float(r["t"]) + delta / CHAIN_REEL
+		var t := float(r["t"])
+		if t >= 1.0 or not is_instance_valid(r["chain"]):
+			if is_instance_valid(r["chain"]):
+				(r["chain"] as Node).queue_free()
+				(r["hook"] as Node).queue_free()
+			_reeling.remove_at(i)
+			continue
+		var hand := _hand_of(int(r["caster"]))
+		var tip := (r["from"] as Vector3).lerp(hand, t * t)
+		_lay_hook(r["chain"], r["hook"], hand, tip, 0.02 * hand.distance_to(tip))
+
 func _process_telegraphs() -> void:
+	if not _reeling.is_empty():
+		_process_reeling(get_process_delta_time())
 	if _telegraphs.is_empty():
 		return
 	var now := server_tick()

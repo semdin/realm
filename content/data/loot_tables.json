@@ -132,6 +132,12 @@
           "chance": 0.0084,
           "min": 1,
           "max": 1
+        },
+        {
+          "id": "morhal_key",
+          "chance": 0.001,
+          "min": 1,
+          "max": 1
         }
       ]
     },
@@ -657,6 +663,62 @@
         "chance": 0.7,
         "min": 2,
         "max": 4
+      }
+    ]
+  },
+  "dungeon_morhal_well": {
+    "always": [
+      {
+        "id": "oril",
+        "min": 1600,
+        "max": 3000
+      },
+      {
+        "id": "potion_health",
+        "min": 3,
+        "max": 5
+      },
+      {
+        "id": "potion_mana",
+        "min": 3,
+        "max": 5
+      },
+      {
+        "id": "mat_night_steed_hair",
+        "min": 2,
+        "max": 4
+      }
+    ],
+    "rolls": [
+      {
+        "id": "scroll_imbue",
+        "chance": 0.8,
+        "min": 1,
+        "max": 2
+      },
+      {
+        "id": "scroll_reweave",
+        "chance": 0.6,
+        "min": 1,
+        "max": 1
+      },
+      {
+        "id": "mat_dragon_heartstring",
+        "chance": 0.7,
+        "min": 1,
+        "max": 2
+      },
+      {
+        "id": "mat_phoenix_ash",
+        "chance": 0.6,
+        "min": 2,
+        "max": 4
+      },
+      {
+        "id": "morhal_key",
+        "chance": 0.08,
+        "min": 1,
+        "max": 1
       }
     ]
   }

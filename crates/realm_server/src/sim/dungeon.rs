@@ -1199,6 +1199,7 @@ impl Sim {
                     // Kills pay the members in the copy, not the hitters.
                     m.exp_reward = 0;
                     m.windup_scale = diff.telegraph;
+                    m.solo = party <= 1;
                     m.drop_scale = diff.drop
                         * if boss {
                             1.0
@@ -1410,6 +1411,7 @@ impl Sim {
             part_of: None,
             parts: Vec::new(),
             phase: 1,
+            solo: false,
         };
         let entity = self.world.spawn(mob).id();
         let id = self.new_id(entity);
@@ -1473,6 +1475,7 @@ impl Sim {
                     part_of: Some(entity),
                     parts: Vec::new(),
                     phase: 1,
+                    solo: false,
                 };
                 let pe = self.world.spawn(part).id();
                 let pid = self.new_id(pe);

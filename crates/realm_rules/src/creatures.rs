@@ -101,6 +101,12 @@ pub struct Riders {
     /// Thrown: metres per second away from the creature, and up.
     pub push: f32,
     pub lift: f32,
+    /// Thrown toward the axis of the map's shaft (its `voids`), metres per
+    /// second: the Morhal Well's Turnkey heaves a body over the edge.
+    pub inward: f32,
+    /// Reeled in toward the creature (a hook on a chain): at most this many
+    /// metres per second, as fast as brings the body to a stop beside it.
+    pub reel: f32,
     pub poison: Option<Poison>,
     /// The creature heals this share of the damage it dealt.
     pub drain: f32,
@@ -146,6 +152,9 @@ pub struct AbilityDef {
     pub lead_ms: u32,
     /// A boss pattern's own rest after it was picked (ms; 0: none).
     pub rest_ms: u32,
+    /// Its rest when the boss fights a party of one (a dungeon run's solo
+    /// tuning; 0: `rest_ms`).
+    pub solo_rest_ms: u32,
     /// Only an elite of the species uses it.
     pub elite_only: bool,
     /// Odds it is used when its trigger comes round (1: always); missed, a
@@ -222,6 +231,10 @@ pub struct BossDef {
     pub phases: Vec<Phase>,
     /// It sprints at a target that keeps away.
     pub rush: Option<Rush>,
+    /// It keeps to the floor it stands on: a target more than this far
+    /// above or below its home is not followed (it waits at home, whole,
+    /// for one to come back); 0: it follows anywhere.
+    pub keeps_floor: f32,
 }
 
 /// A boss's fight phase: from below `below` of its health on, its windups
@@ -423,6 +436,8 @@ fn ability(index: u16, key: String, a: &Value, pattern: bool) -> Result<AbilityD
             despair_ms: ms_of_seconds(&a["despair_s"]),
             push: f(&a["push"], 0.0),
             lift: f(&a["lift"], 0.0),
+            inward: f(&a["inward"], 0.0),
+            reel: f(&a["reel"], 0.0),
             poison: poison.is_object().then(|| Poison {
                 ratio: f(&poison["ratio"], 0.0),
                 ticks: poison["ticks"].as_u64().unwrap_or(0) as u32,
@@ -447,6 +462,7 @@ fn ability(index: u16, key: String, a: &Value, pattern: bool) -> Result<AbilityD
         weight: f(&a["weight"], 1.0).max(0.0),
         lead_ms: ms_of_seconds(&a["lead"]),
         rest_ms: ms_of_seconds(&a["rest"]),
+        solo_rest_ms: ms_of_seconds(&a["solo_rest"]),
         elite_only: a["elite_only"].as_bool().unwrap_or(false),
         chance: f(&a["chance"], 1.0).clamp(0.0, 1.0),
     })
@@ -638,6 +654,7 @@ impl CreatureRules {
                     stat_level: o["stat_level"].as_u64().unwrap_or(0) as u32,
                     part_hp: f(&o["part_hp"], 0.0),
                     enrage_s: f(&o["enrage_s"], 0.0),
+                    keeps_floor: f(&o["keeps_floor"], 0.0),
                     phases: phases(o),
                     rush: o["rush"].is_object().then(|| Rush {
                         beyond: f(&o["rush"]["beyond"], 10.0),

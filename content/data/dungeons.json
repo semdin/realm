@@ -253,6 +253,11 @@
         "seals": 12
       },
       {
+        "item": "morhal_key",
+        "amount": 1,
+        "seals": 12
+      },
+      {
         "item": "scroll_imbue",
         "amount": 1,
         "seals": 8
@@ -1903,7 +1908,7 @@
       "level_min": 45,
       "level_max": 100,
       "par_s": 1500,
-      "key": "",
+      "key": "morhal_key",
       "_souls": "The cells where the Pallids keep what they took (well_architecture.gd cells, the spot in front of each grate on its floor). A player who stands at a closed one open_s opens it; its soul follows them follow_s (max_follow at once): it takes a Pallid's kiss for them, veils them once from the Gaze, rides a cage as a second rider. Every soul freed feeds the party's Spark: despair shorter by despair_cut a soul (to despair_cap), blows on the run's bosses harder by boss_damage a soul.",
       "souls": {
         "cells": [
@@ -2008,6 +2013,30 @@
           ]
         },
         {
+          "id": "turnkey",
+          "on": "below:2291",
+          "_turnkey": "The gaoler of the cells on ring 1, between its fall and the way down: his hook drags a player to the parapet and his heave throws them over it (the ring below catches them; the way back up is ramp 1). He keeps to his ring (boss_overrides keeps_floor) and hooks less often against one player (solo_rest).",
+          "message": "Keys rattle on the ring below: the Turnkey turns from his cells.",
+          "spawn": [
+            {
+              "mob": "pallid",
+              "role": "miniboss",
+              "at": [
+                -12.78,
+                2288.5,
+                11.51
+              ],
+              "boss_key": "turnkey",
+              "template": "boss_turnkey"
+            }
+          ]
+        },
+        {
+          "id": "turnkey_down",
+          "on": "cleared:turnkey",
+          "message": "The Turnkey falls. His ring of keys rolls over the edge and rings all the way down."
+        },
+        {
           "id": "choir",
           "on": "below:2284",
           "_choir": "Three singers rooted on different rings (a guard by each). The first to fall opens the window: the rest must fall within window_s alone, down to window_full_s for a full party, or the living raise the fallen; a soul following anyone in the copy holds one voice once (hold_s more). Alone (solo_party) they stand on rings 2 and 3 beside the fall between them (ring 2's broken gallery at 292.5 deg); a party finds them on rings 2, 3 and 4.",
@@ -2062,7 +2091,7 @@
           "complete": true,
           "message": "The well falls silent. Something waits at the bottom.",
           "chest": {
-            "table": "dungeon_corridor",
+            "table": "dungeon_morhal_well",
             "at": [
               0.0,
               2240.5,
