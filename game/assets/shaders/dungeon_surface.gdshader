@@ -17,6 +17,11 @@ shader_type spatial;
 //   worn edges   on dressed trim (BoxMesh pieces: their 3 x 2 face layout
 //                gives each face's extent), the arrises lightened and
 //                chipped back by the noise
+//   wet          puddled sheen on what faces up: dark, glossy patches where
+//                the noise pools the damp (a well's floors)
+//
+// `floor_repeat` > 0: floors every that many metres from floor_y (a shaft's
+// galleries): the grime climbs the foot of each.
 //
 // Mapping: 0 = world triplanar on the dominant axis (the boxes, which have
 // no art-directed UVs); 1 = the mesh's own UVs in metres x uv_scale (vaults,
@@ -54,6 +59,8 @@ uniform float macro_amount : hint_range(0.0, 1.0) = 0.28;
 uniform float macro_hue : hint_range(0.0, 1.0) = 0.08;
 
 uniform float floor_y = 0.0;
+uniform float floor_repeat = 0.0;
+uniform float wet_amount : hint_range(0.0, 1.0) = 0.0;
 uniform float grime_height = 1.6;
 uniform float grime_amount : hint_range(0.0, 1.0) = 0.55;
 uniform vec3 grime_color : source_color = vec3(0.16, 0.13, 0.1);
@@ -126,6 +133,9 @@ void fragment() {
 
 	float rough = roughness;
 	float h = world_pos.y - floor_y;
+	if (floor_repeat > 0.0) {
+		h = mod(h, floor_repeat);
+	}
 	bool vertical = an.y < 0.6;
 
 	// worn arrises on dressed trim (BoxMesh faces: a 3 x 2 grid of the UV)
@@ -176,6 +186,15 @@ void fragment() {
 		albedo = mix(albedo, moss, m);
 		tn = normalize(mix(tn, vec3(0.0, 0.0, 1.0), m * 0.5));
 		rough = mix(rough, 0.98, m);
+	}
+
+	// puddled damp on what faces up
+	if (wet_amount > 0.0) {
+		float up_w = smoothstep(0.7, 0.95, n.y);
+		float pool = smoothstep(0.5, 0.72, m_macro * 0.65 + m_fine * 0.55) * up_w * wet_amount;
+		albedo *= 1.0 - pool * 0.4;
+		rough = mix(rough, 0.1, pool);
+		tn = normalize(mix(tn, vec3(0.0, 0.0, 1.0), pool * 0.85));
 	}
 
 	ALBEDO = albedo;

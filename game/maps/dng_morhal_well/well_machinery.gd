@@ -21,6 +21,8 @@ extends Node3D
 
 const Layout := preload("res://maps/dng_morhal_well/well_layout.gd")
 const BEAM_SHADER := preload("res://assets/shaders/gaze_beam.gdshader")
+const EYE_SHADER := preload("res://assets/shaders/gaze_eye.gdshader")
+const CLOUD := "res://assets/vfx/tex/cloud_noise_512.png"
 const NOISE := "res://assets/vfx/tex/noise_erosion_512.png"
 const GLOW := "res://assets/vfx/tex/soft_glow_512.png"
 const GAZE_COLOR := Color(0.74, 0.88, 1.0)
@@ -54,7 +56,8 @@ var _beam_mat: ShaderMaterial
 var _spot: SpotLight3D
 var _eye_light: OmniLight3D
 var _gaze_chain: MultiMeshInstance3D
-var _core_mat: StandardMaterial3D
+var _core_mat: ShaderMaterial
+var _pane_mat: StandardMaterial3D
 var _flare := 0.0
 var _prompt: Label
 ## For the checks: the cages' last drawn state, and the Gaze's.
@@ -384,13 +387,14 @@ func _sync_gaze(g: Dictionary, delta: float) -> void:
 	# the chain from the vault's crown down to the lantern's ring
 	var crown := Layout.TOP + Layout.WALL_OVER + 0.6 + _offset_y()
 	_gaze_chain.global_position = Vector3(eye.x, crown, eye.z)
-	_gaze_chain.multimesh.visible_instance_count = clampi(int((crown - eye.y - 1.35) / LINK) + 1, 1, MAX_LINKS)
+	_gaze_chain.multimesh.visible_instance_count = clampi(int((crown - eye.y - 1.35) / (LINK * _gaze_chain.scale.y)), 1, MAX_LINKS)
 	# it flares when its light falls on someone
 	var lit := _someone_marked()
 	_flare = move_toward(_flare, 1.0 if lit else 0.0, delta * (4.0 if lit else 0.8))
 	_beam_mat.set_shader_parameter("flare", _flare)
-	_spot.light_energy = 7.0 + _flare * 6.0
-	_core_mat.emission_energy_multiplier = 3.0 + _flare * 4.0 + sin(Time.get_ticks_msec() * 0.0021) * 0.4
+	_spot.light_energy = 2.6 + _flare * 3.0
+	_core_mat.set_shader_parameter("flare", _flare)
+	_pane_mat.emission_energy_multiplier = 0.5 + _flare * 1.2
 	drawn["gaze"] = {"eye": eye, "dir": dir, "flare": _flare}
 
 func _offset_y() -> float:
@@ -450,24 +454,45 @@ func _make_gaze(g: Dictionary) -> void:
 	ring.rotation.x = PI * 0.5
 	ring.position.y = h * 0.5 + 0.68
 	_gaze.add_child(ring)
+	# the eye in it, looking down the beam
 	var core := MeshInstance3D.new()
 	var sm := SphereMesh.new()
-	sm.radius = 0.36
-	sm.height = 0.8
-	_core_mat = StandardMaterial3D.new()
-	_core_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	_core_mat.albedo_color = GAZE_COLOR
-	_core_mat.emission_enabled = true
-	_core_mat.emission = GAZE_COLOR
-	_core_mat.emission_energy_multiplier = 3.0
+	sm.radius = 0.42
+	sm.height = 0.84
+	sm.radial_segments = 24
+	sm.rings = 12
+	_core_mat = ShaderMaterial.new()
+	_core_mat.shader = EYE_SHADER
+	_core_mat.set_shader_parameter("noise", load(CLOUD))
 	sm.material = _core_mat
+	# frosted panes between the bars, lit from within
+	_pane_mat = StandardMaterial3D.new()
+	_pane_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	_pane_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	_pane_mat.albedo_color = Color(GAZE_COLOR.r, GAZE_COLOR.g, GAZE_COLOR.b, 0.1)
+	_pane_mat.emission_enabled = true
+	_pane_mat.emission = GAZE_COLOR
+	_pane_mat.emission_energy_multiplier = 0.5
+	_pane_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	_pane_mat.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_DISABLED
+	for k in 8:
+		var a := TAU * (float(k) + 0.5) / 8.0
+		var pane := MeshInstance3D.new()
+		var qm := QuadMesh.new()
+		qm.size = Vector2(2.0 * r * sin(PI / 8.0) - 0.04, h - 0.12)
+		qm.material = _pane_mat
+		pane.mesh = qm
+		pane.position = Vector3(sin(a) * r * cos(PI / 8.0), 0, cos(a) * r * cos(PI / 8.0))
+		pane.rotation.y = a
+		pane.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		_gaze.add_child(pane)
 	core.mesh = sm
 	_gaze.add_child(core)
 	var halo := Sprite3D.new()
 	halo.texture = load(GLOW)
 	halo.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-	halo.modulate = Color(GAZE_COLOR.r, GAZE_COLOR.g, GAZE_COLOR.b, 0.55)
-	halo.pixel_size = 0.0075
+	halo.modulate = Color(GAZE_COLOR.r, GAZE_COLOR.g, GAZE_COLOR.b, 0.32)
+	halo.pixel_size = 0.0085
 	halo.shaded = false
 	halo.no_depth_test = false
 	halo.render_priority = 1
@@ -502,7 +527,7 @@ func _make_gaze(g: Dictionary) -> void:
 	# its light: throws the pillars' shadows over the gallery
 	_spot = SpotLight3D.new()
 	_spot.light_color = GAZE_COLOR
-	_spot.light_energy = 7.0
+	_spot.light_energy = 2.6
 	_spot.spot_range = reach + 3.0
 	_spot.spot_angle = rad_to_deg(half) + 2.0
 	_spot.spot_angle_attenuation = 0.6

@@ -214,7 +214,9 @@ static func pbr_maps(set_id: String) -> Array:
 ## A dungeon surface (dungeon_surface.gdshader) from a PBR set, `metres` a
 ## tile. `opts`: second (set), tint2, metres2, cover (its share), mapping (0
 ## world triplanar, 1 mesh UVs in metres), grime, grime_height, streaks,
-## moss, moss_color, moss_height, wear (worn arrises), macro, rough, normal.
+## moss, moss_color, moss_height, wear (worn arrises), macro, rough, normal,
+## wet (puddled sheen on what faces up), floor_repeat (floors every so many
+## metres: the grime climbs each).
 func surf(set_id: String, tint: Color, metres: float, opts: Dictionary = {}) -> ShaderMaterial:
 	var key := "%s|%s|%.2f|%s" % [set_id, tint.to_html(), metres, var_to_str(opts)]
 	if _surfaces.has(key):
@@ -247,6 +249,8 @@ func surf(set_id: String, tint: Color, metres: float, opts: Dictionary = {}) -> 
 	m.set_shader_parameter("macro_amount", float(opts.get("macro", 0.28)))
 	m.set_shader_parameter("roughness", float(opts.get("rough", 0.86)))
 	m.set_shader_parameter("normal_strength", float(opts.get("normal", 1.0)))
+	m.set_shader_parameter("wet_amount", float(opts.get("wet", 0.0)))
+	m.set_shader_parameter("floor_repeat", float(opts.get("floor_repeat", 0.0)))
 	_surfaces[key] = m
 	return m
 

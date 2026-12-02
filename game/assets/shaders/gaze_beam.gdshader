@@ -10,7 +10,7 @@ render_mode unshaded, blend_add, depth_draw_never, cull_disabled, shadows_disabl
 
 uniform sampler2D noise : repeat_enable, filter_linear_mipmap, hint_default_black;
 uniform vec4 tint : source_color = vec4(0.72, 0.86, 1.0, 1.0);
-uniform float strength = 0.22;
+uniform float strength = 0.09;
 // 0 at rest .. 1 when it has someone in its light (a flare)
 uniform float flare = 0.0;
 
@@ -25,7 +25,8 @@ void fragment() {
 	// out of the lantern's glass, then thinning with distance
 	float along = smoothstep(0.0, 0.06, v) * mix(1.0, 0.18, pow(v, 0.8));
 	float facing = abs(dot(normalize(NORMAL), normalize(VIEW)));
-	float soft = pow(facing, 1.8);
+	// soft at its sides, and thin where the eye looks down its length
+	float soft = pow(facing, 2.6) * (1.0 - pow(facing, 12.0) * 0.6);
 	float a = atan(local.z, local.x) / 6.2831853;
 	float haze = texture(noise, vec2(a * 2.0, v * 1.3 - TIME * 0.05)).r;
 	haze *= texture(noise, vec2(a * 5.0 + 0.37, v * 2.6 - TIME * 0.09)).r * 1.8;

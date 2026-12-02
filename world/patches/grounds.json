@@ -27927,8 +27927,12 @@
     {"center":[-352.31,143.1,993.05],"half":[0.81,0.89,0.61],"note":"rock_moss_b2 rock 424","obstacle":true,"yaw_deg":227.5},
     {"center":[-80.47,124.6,992.13],"half":[1.18,1.23,0.89],"note":"rock_moss_b2 rock 425","obstacle":true,"yaw_deg":301.68},
     {"center":[-39.29,119.57,986.86],"half":[0.97,1.03,0.73],"note":"rock_moss_b2 rock 426","obstacle":true,"yaw_deg":133.6},
-    {"center":[897.25,139.3,879.9],"half":[0.65,2.4,0.85],"note":"barrow mouth stone west","obstacle":true,"yaw_deg":-4.0},
-    {"center":[902.75,139.3,879.9],"half":[0.65,2.4,0.85],"note":"barrow mouth stone east","obstacle":true,"yaw_deg":4.0},
-    {"center":[900.0,138.6,876.7],"half":[4.8,2.6,2.4],"note":"barrow mouth mound","obstacle":true,"yaw_deg":0.0}
+    {"center":[897.45,141.9,879.6],"half":[0.62,2.4,0.6],"note":"barrow mouth stone west","obstacle":true,"yaw_deg":4.0},
+    {"center":[902.55,141.9,879.6],"half":[0.62,2.4,0.6],"note":"barrow mouth stone east","obstacle":true,"yaw_deg":-4.0},
+    {"center":[900.0,140.0,869.5],"half":[9.51,6.0,9.51],"note":"barrow mound 0","obstacle":true,"yaw_deg":0.0},
+    {"center":[900.0,140.0,869.5],"half":[9.51,6.0,9.51],"note":"barrow mound 1","obstacle":true,"yaw_deg":30.0},
+    {"center":[900.0,140.0,869.5],"half":[9.51,6.0,9.51],"note":"barrow mound 2","obstacle":true,"yaw_deg":60.0},
+    {"center":[895.4,140.8,882.1],"half":[0.2,1.3,0.2],"note":"barrow lantern west","obstacle":true,"yaw_deg":0.0},
+    {"center":[904.6,140.8,882.1],"half":[0.2,1.3,0.2],"note":"barrow lantern east","obstacle":true,"yaw_deg":0.0}
   ]
 }
