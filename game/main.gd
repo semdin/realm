@@ -465,6 +465,10 @@ var inventory: Control
 var workshop: Control
 ## Toasts, the level-up moment and the death panel (CombatFeedback).
 var feedback: Control
+## Until when (seconds) the camera turns to the facing of the spawn point the
+## body stands on, once it stands on one (arrival, a rise): _face_spawn.
+var _face_spawn_until := 0.0
+var _rises_faced := 0
 var loot_window: Control
 var character_window: Control
 ## The skill window (V).
@@ -1394,8 +1398,29 @@ func _build_placeholder_world(offset: Vector3) -> void:
 		node.position = offset
 		add_child(node)
 
+## The way a body faces on one of the map's spawn points (maps.json map
+## `spawn_facing`: spawn name -> degrees, 0 toward +z, 90 toward +x): the
+## camera turns that way when the body stands on it (on arrival and on a
+## rise there; the Morhal Well's barrow chamber looks down into the shaft).
+## True once it turned, or when the map names no facing at all.
+func _face_spawn() -> bool:
+	var entry := TravelData.map(map_name)
+	var facing: Variant = entry.get("spawn_facing", null)
+	if not (facing is Dictionary) or (facing as Dictionary).is_empty():
+		return true
+	var me: Vector3 = session.own_position() - session.copy_offset()
+	var points: Dictionary = entry.get("spawn_points", {})
+	for spawn: String in facing:
+		var p: Variant = points.get(spawn)
+		if p is Array and (p as Array).size() >= 3 				and Vector3(float(p[0]), float(p[1]), float(p[2])).distance_to(me) < 3.0:
+			var a := deg_to_rad(float(facing[spawn]))
+			cam_yaw = atan2(-sin(a), -cos(a))
+			return true
+	return false
+
 func _map_built() -> void:
 	built = true
+	_face_spawn_until = Time.get_ticks_msec() / 1000.0 + 2.0
 	# the player's own info: whether it is a game admin (its emblem)
 	session.inspect(session.own_entity())
 	weather.on_joined()
@@ -3003,6 +3028,13 @@ func _process(delta: float) -> void:
 		if _map_building or not travel.ready_to_build():
 			return
 		_build_map()
+	# a rise: the camera turns as the spawn point risen at faces
+	if feedback != null and int(feedback.get("rises_shown")) != _rises_faced:
+		_rises_faced = int(feedback.get("rises_shown"))
+		_face_spawn_until = clock + 2.0
+	if _face_spawn_until > 0.0 and built:
+		if _face_spawn() or clock > _face_spawn_until:
+			_face_spawn_until = 0.0
 		check_started = Time.get_ticks_msec() / 1000.0
 		if not built:
 			return
