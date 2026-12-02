@@ -141,3 +141,12 @@ style like the other status icons. For the HUD's effect rows, which replaced the
 * `icon_status_bleed.png` - Bleeding: three glossy crimson drops over a small splash (brightened 1.32x
   so it reads at 26 px).
 * `icon_status_slow.png` - Slowed / webbed: a brass hourglass gripped by frost, sand trickling slowly.
+
+## 2026-12-02 addition (fal.ai) - Seedream 5.5, the Morhal Well's key
+
+Tool: fal.ai `bytedance/seedream/v5.5/edit` (Seedream 5.5, 1024 px, 1:1, opaque full-bleed PNG), a text
+prompt plus the project's own `icon_key_trial.png` as the style reference. No third-party image was
+used as an input. Resized with Lanczos to 512 px.
+
+* `icon_morhal_key.png` - Turnkey's Key: a black-iron gaoler's key with a pale soul light in its bow,
+  a few links of chain, on wet stone at the lip of a misty well shaft.
