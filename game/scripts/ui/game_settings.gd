@@ -42,6 +42,9 @@ class_name GameSettings
 signal changed(what: String)
 
 const SETTINGS_PATH := "user://settings.cfg"
+## The window the next run opens with (project.godot
+## application/config/project_settings_override): write_boot_window.
+const BOOT_WINDOW_PATH := "user://boot_window.cfg"
 const GENERAL := "general"
 const BINDINGS := "bindings"
 ## 2: a Mac has its own default keys (MAC_KEYS).
@@ -431,6 +434,40 @@ func save_to_disk() -> void:
 	if error != OK:
 		load_error = "could not write %s (error %d)" % [SETTINGS_PATH, error]
 		push_warning("[GameSettings] " + load_error)
+	write_boot_window()
+
+## The window the next run opens with: the mode chosen (a maximized window
+## for a window left maximized) and the windowed size last left. Godot reads
+## it before it makes the window (project.godot
+## application/config/project_settings_override, exported games only), so
+## the first frame - the logo - already stands fullscreen or at its size,
+## instead of opening at 1600x900 and turning fullscreen once the settings
+## load. Rewritten only when it changes.
+func write_boot_window() -> void:
+	if DisplayServer.get_name() == "headless" or _window_is_given():
+		return
+	var mode := DisplayServer.WINDOW_MODE_WINDOWED
+	match window_mode:
+		"fullscreen":
+			mode = DisplayServer.WINDOW_MODE_FULLSCREEN
+		"exclusive":
+			mode = DisplayServer.WINDOW_MODE_EXCLUSIVE_FULLSCREEN
+		_:
+			if window_maximized:
+				mode = DisplayServer.WINDOW_MODE_MAXIMIZED
+	var boot := ConfigFile.new()
+	boot.set_value("display", "window/size/mode", int(mode))
+	if mode == DisplayServer.WINDOW_MODE_WINDOWED and window_size.x >= WINDOW_MIN.x and window_size.y >= WINDOW_MIN.y:
+		boot.set_value("display", "window/size/window_width_override", window_size.x)
+		boot.set_value("display", "window/size/window_height_override", window_size.y)
+	var text := boot.encode_to_text()
+	if FileAccess.file_exists(BOOT_WINDOW_PATH) and FileAccess.get_file_as_string(BOOT_WINDOW_PATH) == text:
+		return
+	var file := FileAccess.open(BOOT_WINDOW_PATH, FileAccess.WRITE)
+	if file == null:
+		push_warning("[GameSettings] could not write %s (error %d)" % [BOOT_WINDOW_PATH, FileAccess.get_open_error()])
+		return
+	file.store_string(text)
 
 ## Whether `keycode` is held by an action `action` may not share it with.
 static func _clashes(taken: Dictionary, keycode: int, action: String) -> bool:
@@ -461,6 +498,8 @@ static func _second_of_pair(action: String, other: String) -> bool:
 func apply_all() -> void:
 	_watch_window()
 	apply_window_mode()
+	# a player from before the boot window file gets one now
+	write_boot_window()
 	apply_frame_pacing()
 	apply_ui_scale()
 	changed.emit("all")
