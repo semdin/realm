@@ -281,6 +281,13 @@ const PAVING := 0.16
 const FLOOR_OVER := 0.03
 const FLOOR_SINK := 0.25
 const FLOOR_STEP := 0.25
+## A stone step all round the floor, STEP_OUT wide, its top STEP_DROP under
+## the floor's: on the bank's low side the floor stands ~0.5 m over the
+## ground, more than a body steps up (realm_sim STEP_UP_HEIGHT 0.45), so the
+## walk stopped there; with the step it is two rises of ~0.25. On the high
+## side the step lies under the ground.
+const STEP_OUT := 0.55
+const STEP_DROP := 0.24
 
 ## The pavilion's frame and floor: {"centre" (its middle, on the ground there:
 ## the columns, beams and roof stand from it), "rot", "top", "bottom" (the
@@ -301,7 +308,8 @@ static func pavilion_floor() -> Dictionary:
 
 
 ## The pavilion floor for the grounds' collider patch (map_solids.gd):
-## {"boxes": the floor's box (ground for bodies, not an obstacle), "remove":
+## {"boxes": the floor's and its step's boxes (ground for bodies, not
+## obstacles), "remove":
 ## the box that takes out the old world's slab it replaces (0.16 m round the
 ## ground at the pavilion's middle)}, or {} without terrain to measure.
 static func pavilion_solids() -> Dictionary:
@@ -315,11 +323,15 @@ static func pavilion_solids() -> Dictionary:
 		Vector3(PAVILION_FLOOR * 0.5, (top - bottom) * 0.5, PAVILION_FLOOR * 0.5),
 		rad_to_deg(float(f["rot"])), "Hearth Pavilion floor")
 	floor_box["obstacle"] = false
+	var step_box := _patch_box(Vector3(c.x, (top - STEP_DROP + bottom) * 0.5, c.z),
+		Vector3(PAVILION_FLOOR * 0.5 + STEP_OUT, (top - STEP_DROP - bottom) * 0.5, PAVILION_FLOOR * 0.5 + STEP_OUT),
+		rad_to_deg(float(f["rot"])), "Hearth Pavilion step")
+	step_box["obstacle"] = false
 	var reach := PAVILION_FLOOR * 0.5 * (absf(cos(float(f["rot"]))) + absf(sin(float(f["rot"])))) + 0.05
 	var old := {"note": "Hearth Pavilion: the old slab at the ground of its middle",
 		"min": [snappedf(c.x - reach, 0.01), snappedf(c.y - 0.12, 0.01), snappedf(c.z - reach, 0.01)],
 		"max": [snappedf(c.x + reach, 0.01), snappedf(c.y + 0.12, 0.01), snappedf(c.z + reach, 0.01)]}
-	return {"boxes": [floor_box], "remove": [old]}
+	return {"boxes": [floor_box, step_box], "remove": [old]}
 
 
 ## An open stone pavilion round the hearth by the castle approach: four
@@ -341,6 +353,8 @@ static func _hearth_pavilion(root: Node3D, mats: Dictionary) -> void:
 	kit.box(Vector3(c.x, top - PAVING * 0.5, c.z), Vector3(PAVILION_FLOOR, PAVING, PAVILION_FLOOR), rot, "cobble")
 	kit.box(Vector3(c.x, (bottom + top - PAVING) * 0.5, c.z),
 		Vector3(PAVILION_FLOOR - 0.04, top - PAVING - bottom, PAVILION_FLOOR - 0.04), rot, "trim")
+	kit.box(Vector3(c.x, (bottom + top - STEP_DROP) * 0.5, c.z),
+		Vector3(PAVILION_FLOOR + STEP_OUT * 2.0, top - STEP_DROP - bottom, PAVILION_FLOOR + STEP_OUT * 2.0), rot, "trim")
 	for sx in [-1.0, 1.0]:
 		for sz in [-1.0, 1.0]:
 			var p: Vector3 = c + side * sx * half + fwd * sz * half
