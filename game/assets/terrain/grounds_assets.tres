@@ -29,12 +29,14 @@
 [ext_resource type="Texture2D" path="res://assets/terrain/textures/forest_floor_nrm_rgh.png" id="27_t4wto"]
 [ext_resource type="Texture2D" path="res://assets/terrain/textures/sand_shore_alb_ht.png" id="28_o0kpu"]
 [ext_resource type="Texture2D" path="res://assets/terrain/textures/sand_shore_nrm_rgh.png" id="29_h3jgn"]
-[ext_resource type="Texture2D" path="res://assets/terrain/textures/gravel_alb_ht.png" id="30_xx7o4"]
-[ext_resource type="Texture2D" path="res://assets/terrain/textures/gravel_nrm_rgh.png" id="31_vy3ql"]
 [ext_resource type="Texture2D" path="res://assets/terrain/textures/cobblestone_alb_ht.png" id="32_tk75d"]
 [ext_resource type="Texture2D" path="res://assets/terrain/textures/cobblestone_nrm_rgh.png" id="33_fno0s"]
 [ext_resource type="Texture2D" path="res://assets/terrain/textures/grass_lush_alb_ht.png" id="34_hq3ux"]
 [ext_resource type="Texture2D" path="res://assets/terrain/textures/grass_lush_nrm_rgh.png" id="35_1h5sa"]
+[ext_resource type="Texture2D" path="res://assets/terrain/textures/soil_trail_alb_ht.png" id="36_soila"]
+[ext_resource type="Texture2D" path="res://assets/terrain/textures/soil_trail_nrm_rgh.png" id="37_soiln"]
+[ext_resource type="Texture2D" path="res://assets/terrain/textures/gravel_trail_alb_ht.png" id="38_grava"]
+[ext_resource type="Texture2D" path="res://assets/terrain/textures/gravel_trail_nrm_rgh.png" id="39_gravn"]
 
 [sub_resource type="Terrain3DMeshAsset" id="Terrain3DMeshAsset_pyve2"]
 name = "fir_a"
@@ -331,25 +333,25 @@ detiling_rotation = 0.25
 [sub_resource type="Terrain3DTextureAsset" id="Terrain3DTextureAsset_gwgjs"]
 name = "gravel"
 id = 4
-albedo_color = Color(0.8, 0.78, 0.76, 1)
-albedo_texture = ExtResource("30_xx7o4")
-normal_texture = ExtResource("31_vy3ql")
+albedo_color = Color(0.8, 0.78, 0.75, 1)
+albedo_texture = ExtResource("38_grava")
+normal_texture = ExtResource("39_gravn")
 normal_depth = 1.0
 ao_strength = 1.5
 roughness = 0.15
-uv_scale = 0.3
+uv_scale = 0.35
 detiling_rotation = 0.25
 
 [sub_resource type="Terrain3DTextureAsset" id="Terrain3DTextureAsset_htbev"]
 name = "dirt_path"
 id = 5
-albedo_color = Color(0.7, 0.58, 0.45, 1)
-albedo_texture = ExtResource("28_o0kpu")
-normal_texture = ExtResource("29_h3jgn")
+albedo_color = Color(0.92, 0.88, 0.84, 1)
+albedo_texture = ExtResource("36_soila")
+normal_texture = ExtResource("37_soiln")
 normal_depth = 1.0
 ao_strength = 1.5
 roughness = 0.2
-uv_scale = 0.24
+uv_scale = 0.3
 detiling_rotation = 0.25
 
 [sub_resource type="Terrain3DTextureAsset" id="Terrain3DTextureAsset_yqt6l"]
