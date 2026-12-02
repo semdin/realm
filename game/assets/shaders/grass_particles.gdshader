@@ -1,18 +1,26 @@
 shader_type particles;
 render_mode disable_velocity, disable_force;
 
-// Grass tufts on the grounds' terrain (maps/grounds/grounds_grass.gd), placed
-// on the GPU round the camera: each particle is one tuft on a world-anchored
-// grid (so a tuft never moves when the grid follows the camera), jittered,
-// set on the drawn ground (Terrain3D's height maps, bilinear, with its
-// normal), kept only where the ground is painted with a grassy texture (its
-// control maps: base, overlay and blend, bilinear between the four texels,
-// so the grass thins out along a path's edge rather than stopping on a line)
-// and on gentle slopes, thinned in patches by noise. Its colour is the
-// ground's own under it: the texture there at a coarse mip, times the
-// texture's tint and the colour map, so the tufts grow out of the ground
-// they stand on. Toward the reach the tufts shrink to nothing (no edge to
-// see) and the far ones are a little wider to keep the cover.
+// Grass on the grounds' terrain (maps/grounds/grounds_grass.gd), placed on
+// the GPU round the camera, one layer per material (the dense detail layer
+// by the camera, the field layer to the reach, the wildflowers).
+//
+// Each particle is one tuft at a point of a world lattice: its integer
+// lattice coordinate (the emitter's, snapped by the script, plus the
+// particle's place in the cell) is what every random of the tuft is hashed
+// from, so a tuft is the same tuft whichever cell draws it and however often
+// the grid follows the camera (hashing the float position reshuffled tufts
+// on every metre walked: the same point came out a few ulps apart from two
+// cells, and a sine hash blew that up).
+//
+// A tuft is set on the drawn ground (Terrain3D's height maps, bilinear, with
+// its normal), kept only where the ground is painted with a grassy texture
+// (its control maps, bilinear between the four texels, so the grass thins
+// out along a path's edge) on gentle slopes, away from paving (grass_mask),
+// thinned in patches by noise. Its colour is the ground's own under it (the
+// texture there at a coarse mip, its tint, the colour map); COLOR.a carries
+// how dry the field is there (a broad noise), for the tips. How it fades
+// with distance is the draw shader's, every frame (grass_tuft.gdshader).
 //
 // Adapted from Terrain3D's particle example (addons/terrain_3d/extras/
 // particle_example, MIT: Cory Petkovsek, Roope Palmroos and contributors).
@@ -21,35 +29,46 @@ render_mode disable_velocity, disable_force;
 
 uniform sampler2D patch_noise : repeat_enable;
 uniform float patch_scale = 0.045;
+// The amount kept where the patch noise is low .. high (a flower layer keeps
+// only its clumps).
+uniform float patch_low = 0.12;
+uniform float patch_high = 0.5;
+uniform float patch_bias = 0.18;
+uniform float dry_scale = 0.008;
 uniform float wind_scale = 0.03;
 uniform float wind_speed = 0.05;
 uniform vec2 wind_direction = vec2(1.0, 0.35);
 uniform float wind_strength = 1.0;
-// How much grass each terrain texture carries (0 none .. 1 full).
+// Bodies that part the grass: xyz and the radius (0: none). The lean is
+// worked out per tuft here (30 times a second), not per vertex.
+uniform vec4 actors[8];
+uniform float part = 0.85;
+// How much of this layer each terrain texture carries (0 none .. 1 full).
 uniform float id_density[32];
+uniform float density_scale = 1.0;
 uniform float slope_min = 0.8;
+uniform float height_min = 0.26;
+uniform float height_max = 0.5;
+uniform float width_scale = 1.0;
+uniform float random_spacing = 0.9;
+// Tufts past this (planar, from the camera when the grid last moved, plus a
+// metre and a half of slack) are not placed at all; the draw shader fades
+// them out before.
+uniform float max_dist = 20.0;
+// A layer's own seed, so two layers never stack the same pattern.
+uniform uint salt = 0u;
+uniform float macro_tint = 0.89;
+uniform float colour_mip = 4.5;
+uniform vec3 camera_position = vec3(0.0);
+uniform vec3 terrain_origin = vec3(0.0);
+uniform uint instance_rows = 1u;
+uniform float instance_spacing = 0.4;
 // Where the grounds' paving, floors and platforms lie on the ground
 // (assets/terrain/grounds/grass_mask.png, baked by grounds_grass_bake.gd: 1 m
 // cells over the map from mask_min): no grass there.
 uniform sampler2D grass_mask : filter_linear, repeat_disable;
 uniform vec2 mask_min = vec2(-1024.0);
 uniform float mask_size = 2048.0;
-uniform float height_min = 0.26;
-uniform float height_max = 0.5;
-uniform float width_scale = 1.0;
-uniform float random_spacing = 0.9;
-uniform float max_dist = 20.0;
-uniform float fade_start = 0.55;
-uniform float macro_tint = 0.89;
-// The blades are the green of the ground's leaves, not of its average (which
-// takes in the soil between them): a little brighter and more saturated.
-uniform float colour_gain = 1.25;
-uniform float colour_saturation = 1.2;
-uniform float colour_mip = 4.5;
-uniform vec3 camera_position = vec3(0.0);
-uniform vec3 terrain_origin = vec3(0.0);
-uniform uint instance_rows = 1u;
-uniform float instance_spacing = 0.4;
 
 uniform float _vertex_spacing = 1.0;
 uniform float _vertex_density = 1.0;
@@ -72,8 +91,23 @@ ivec3 get_index_coord(const vec2 uv) {
 	return ivec3(ivec2(mod(r_uv, _region_size)), layer_index);
 }
 
-float random(vec2 v) {
-	return fract(1e4 * sin(17.0 * v.x + v.y * 0.1) * (0.1 + abs(sin(v.y * 13.0 + v.x))));
+// PCG-style hash of an integer pair.
+uvec2 pcg2d(uvec2 v) {
+	v = v * 1664525u + 1013904223u;
+	v.x += v.y * 1664525u;
+	v.y += v.x * 1664525u;
+	v = v ^ (v >> 16u);
+	v.x += v.y * 1664525u;
+	v.y += v.x * 1664525u;
+	v = v ^ (v >> 16u);
+	return v;
+}
+
+// Four uniform randoms in [0, 1) for a lattice point of this layer.
+vec4 random4(ivec2 lattice) {
+	uvec2 a = pcg2d(uvec2(lattice) + uvec2(salt * 7919u, salt * 104729u));
+	uvec2 b = pcg2d(a ^ uvec2(0x9E3779B9u, 0x85EBCA6Bu));
+	return vec4(vec2(a), vec2(b)) * (1.0 / 4294967296.0);
 }
 
 mat3 rotation_matrix(vec3 axis, float angle) {
@@ -94,8 +128,8 @@ mat3 align_to_vector(vec3 normal) {
 	return mat3(tangent, normal, bitangent);
 }
 
-// One control texel: (grass amount, base id, overlay id, blend); a hole or
-// no region gives no grass.
+// One control texel: (amount of this layer, base id, overlay id, blend); a
+// hole or no region gives none.
 vec4 control_at(ivec3 index) {
 	if (index.z < 0) {
 		return vec4(0.0);
@@ -119,22 +153,23 @@ vec3 texture_colour(int id, vec2 world_xz) {
 // One tuft (false: none here). A function of its own, as start() may not
 // return early.
 bool place_tuft(uint index_in_cell, vec2 emitter, out mat4 xform, out vec4 colour, out vec4 custom) {
-	// the tuft's place on the world-anchored grid round the emitter, jittered
-	vec3 pos = vec3(float(index_in_cell % instance_rows), 0.0, float(index_in_cell / instance_rows)) - float(instance_rows >> 1u);
-	pos *= instance_spacing;
-	pos.xz += emitter;
-	vec2 cell = pos.xz;
-	vec3 r = vec3(random(cell), random(cell + vec2(0.5)), random(cell - vec2(0.5)));
+	// the tuft's lattice point: the emitter's (a whole number of spacings,
+	// the script snaps it) plus its place in the cell
+	ivec2 cell = ivec2(round(emitter / instance_spacing));
+	int half_rows = int(instance_rows >> 1u);
+	ivec2 lattice = cell + ivec2(int(index_in_cell % instance_rows), int(index_in_cell / instance_rows)) - ivec2(half_rows);
+	vec4 r = random4(lattice);
+	vec3 pos = vec3(float(lattice.x), 0.0, float(lattice.y)) * instance_spacing;
 	pos.x += (r.x * 2.0 - 1.0) * random_spacing * instance_spacing * 0.5;
 	pos.z += (r.z * 2.0 - 1.0) * random_spacing * instance_spacing * 0.5;
 	vec2 local = pos.xz - terrain_origin.xz;
 
 	float dist = length(camera_position.xz - pos.xz);
-	if (dist > max_dist) {
+	if (dist > max_dist + 1.5) {
 		return false;
 	}
 
-	// the ground under it: height, normal, control and colour, bilinear
+	// the ground under it: height, normal, control, bilinear
 	vec2 index_id = floor(local * _vertex_density);
 	vec2 weight = fract(local * _vertex_density);
 	vec2 invert = 1.0 - weight;
@@ -146,6 +181,18 @@ bool place_tuft(uint index_in_cell, vec2 emitter, out mat4 xform, out vec4 colou
 	index[2] = get_index_coord(index_id + o.yx);
 	index[3] = get_index_coord(index_id + o.xx);
 	if (index[0].z < 0 || index[1].z < 0 || index[2].z < 0 || index[3].z < 0) {
+		return false;
+	}
+	vec4 c0 = control_at(index[0]);
+	vec4 c1 = control_at(index[1]);
+	vec4 c2 = control_at(index[2]);
+	vec4 c3 = control_at(index[3]);
+	float grass = dot(vec4(c0.x, c1.x, c2.x, c3.x), weights) * density_scale;
+	float patch = textureLod(patch_noise, pos.xz * patch_scale, 0.0).r;
+	float amount = grass * smoothstep(patch_low, patch_high, patch + patch_bias);
+	float covered = textureLod(grass_mask, (pos.xz - mask_min) / mask_size, 0.0).r;
+	amount *= 1.0 - smoothstep(0.15, 0.5, covered);
+	if (r.y >= amount) {
 		return false;
 	}
 	float h[8];
@@ -162,22 +209,11 @@ bool place_tuft(uint index_in_cell, vec2 emitter, out mat4 xform, out vec4 colou
 	vec3 n2 = vec3(h[2] - h[6], _vertex_spacing, h[2] - h[1]);
 	vec3 n3 = vec3(h[3] - h[2], _vertex_spacing, h[3] - h[0]);
 	vec3 normal = normalize(n0 * weights[0] + n1 * weights[1] + n2 * weights[2] + n3 * weights[3]);
-	pos.y = dot(vec4(h[0], h[1], h[2], h[3]), weights) + terrain_origin.y;
-
-	vec4 c0 = control_at(index[0]);
-	vec4 c1 = control_at(index[1]);
-	vec4 c2 = control_at(index[2]);
-	vec4 c3 = control_at(index[3]);
-	float grass = dot(vec4(c0.x, c1.x, c2.x, c3.x), weights);
-	// thinned in patches, and on slopes (dithered, so no hard line)
-	float patch = textureLod(patch_noise, pos.xz * patch_scale, 0.0).r;
-	float amount = grass * smoothstep(0.12, 0.5, patch + 0.18);
-	amount *= smoothstep(slope_min - 0.08, slope_min + 0.04, normal.y);
-	float covered = textureLod(grass_mask, (pos.xz - mask_min) / mask_size, 0.0).r;
-	amount *= 1.0 - smoothstep(0.15, 0.5, covered);
-	if (r.y >= amount) {
+	// slopes thin it out, dithered so there is no hard line
+	if (r.w * 0.12 + slope_min - 0.06 > normal.y) {
 		return false;
 	}
+	pos.y = dot(vec4(h[0], h[1], h[2], h[3]), weights) + terrain_origin.y;
 
 	// the ground's colour at the texel that weighs most
 	vec4 near = c0;
@@ -188,16 +224,11 @@ bool place_tuft(uint index_in_cell, vec2 emitter, out mat4 xform, out vec4 colou
 	ivec3 near_index = get_index_coord(local * _vertex_density);
 	vec3 ground = mix(texture_colour(int(near.y), local), texture_colour(int(near.z), local), near.w);
 	ground *= texelFetch(_color_maps, near_index, 0).rgb * macro_tint;
-	float luma = dot(ground, vec3(0.2126, 0.7152, 0.0722));
-	ground = max(mix(vec3(luma), ground, colour_saturation), vec3(0.0)) * colour_gain;
+	float dry = textureLod(patch_noise, pos.xz * dry_scale + vec2(0.37, 0.71), 0.0).r;
 
-	// size: taller in the lush patches, shorter where the grass thins out,
-	// shrinking to nothing toward the reach; the far ones a little wider
-	float height = mix(height_min, height_max, r.z) * mix(0.75, 1.2, patch) * mix(0.55, 1.0, grass);
-	float fade = 1.0 - smoothstep(max_dist * fade_start, max_dist, dist + (r.x - 0.5) * 3.0);
-	height *= fade;
-	float width = width_scale * mix(0.85, 1.15, r.x) * (1.0 + 0.5 * smoothstep(0.35, 1.0, dist / max_dist));
-
+	// taller in the lush patches, shorter where the grass thins out
+	float height = mix(height_min, height_max, r.z) * mix(0.75, 1.2, patch) * mix(0.6, 1.0, grass);
+	float width = width_scale * mix(0.85, 1.15, r.x);
 	vec3 up = normalize(mix(vec3(0.0, 1.0, 0.0), normal, 0.4));
 	mat3 basis = rotation_matrix(up, r.x * TAU) * align_to_vector(up);
 	xform = mat4(basis);
@@ -205,8 +236,8 @@ bool place_tuft(uint index_in_cell, vec2 emitter, out mat4 xform, out vec4 colou
 	xform[1] *= height;
 	xform[2] *= width;
 	xform[3] = vec4(pos, 1.0);
-	colour = vec4(ground, 1.0);
-	custom = vec4(r.x, r.y, 0.0, height);
+	colour = vec4(ground, dry);
+	custom = vec4(r.x, r.w, 0.0, height);
 	return true;
 }
 
@@ -218,17 +249,42 @@ void start() {
 		TRANSFORM = xform;
 		COLOR = colour;
 		CUSTOM = custom;
+		// the upright axis as placed, for process() to lean from
+		USERDATA1 = vec4(xform[1].xyz, 1.0);
 	} else {
 		// none here: collapsed to a point far below (no area to draw)
 		TRANSFORM = mat4(0.0);
 		TRANSFORM[3] = vec4(0.0, -100000.0, 0.0, 1.0);
 		COLOR = vec4(0.0);
 		CUSTOM = vec4(0.0);
+		USERDATA1 = vec4(0.0);
 	}
 }
 
 void process() {
-	// the gusts: noise drifting over the field, sampled per tuft
-	vec2 uv = TRANSFORM[3].xz * wind_scale + TIME * wind_speed * normalize(wind_direction);
-	CUSTOM.b = textureLod(patch_noise, uv, 0.0).r * wind_strength;
+	if (USERDATA1.w > 0.0) {
+		// the gusts: noise drifting over the field, sampled per tuft
+		vec3 origin = TRANSFORM[3].xyz;
+		vec2 uv = origin.xz * wind_scale + TIME * wind_speed * normalize(wind_direction);
+		CUSTOM.b = textureLod(patch_noise, uv, 0.0).r * wind_strength;
+		// bodies close by part it: the tuft leans away from them and down
+		vec2 lean = vec2(0.0);
+		for (int i = 0; i < 8; i++) {
+			vec4 a = actors[i];
+			if (a.w <= 0.0) {
+				continue;
+			}
+			vec2 away = origin.xz - a.xz;
+			float dist = length(away);
+			float near = (1.0 - smoothstep(a.w * 0.35, a.w, dist)) * (1.0 - step(2.2, abs(origin.y - a.y)));
+			if (near > 0.0) {
+				lean += (dist > 0.001 ? away / dist : normalize(wind_direction)) * near;
+			}
+		}
+		float amount = min(length(lean), 1.0);
+		lean = amount > 0.0 ? normalize(lean) * amount * part : vec2(0.0);
+		vec3 up = USERDATA1.xyz;
+		float len = length(up);
+		TRANSFORM[1].xyz = up + vec3(lean.x, -amount * 0.4, lean.y) * len;
+	}
 }
