@@ -10,7 +10,6 @@ const SHADER := preload("res://assets/shaders/triplanar_pbr.gdshader")
 ## set id -> [file pattern (set, map, res, ext), maps, metres per tile].
 ## `maps` names each channel's file suffix.
 const POLY := {"albedo": "diff", "normal": "nor_gl", "rough": "rough", "ao": "ao"}
-const AUTHORED := {"albedo": "albedo", "normal": "normal", "rough": "rough", "ao": "ao"}
 const SETS := {
 	"castle_wall_varriation": ["2k", "jpg", POLY, 4.0],
 	"roof_slates_02": ["2k", "jpg", POLY, 3.0],
@@ -26,7 +25,9 @@ const SETS := {
 	"stone_wall": ["2k", "jpg", POLY, 4.0],
 	"grey_roof_tiles": ["2k", "jpg", POLY, 3.0],
 	"stone_tiles_02": ["2k", "jpg", POLY, 8.0],
-	"floor_flagstone_01": ["2k", "png", AUTHORED, 8.0],
+	# weathered stone grey with lichen (Poly Haven CC0): the barrow's flags,
+	# old stone in the dungeons' floors
+	"lichen_rock": ["2k", "jpg", POLY, 2.0],
 	"dirt_ground_01": ["1k", "png", {"albedo": "albedo", "normal": "normal", "rough": "rough"}, 4.0],
 	# worn castle flags (the great doors' porch and apron) and big weathered
 	# ashlar (the lake stair's flanks): albedo and normal only

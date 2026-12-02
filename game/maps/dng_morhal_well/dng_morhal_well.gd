@@ -54,7 +54,7 @@ func _materials() -> void:
 		"second": "medieval_blocks_03", "tint2": Color(0.36, 0.38, 0.42), "metres2": 2.0, "cover": 0.35,
 		"grime": 0.3, "streaks": 0.4, "macro": 0.3, "normal": 1.2, "rough": 0.78, "wet": 0.35}))
 	_floor_mat = surf("large_floor_tiles_02", Color(0.6, 0.63, 0.68), 2.6, _with(repeat, {
-		"second": "floor_flagstone_01", "tint2": Color(0.34, 0.36, 0.38), "metres2": 2.2, "cover": 0.35,
+		"second": "lichen_rock", "tint2": Color(0.46, 0.48, 0.5), "metres2": 2.2, "cover": 0.35,
 		"macro": 0.38, "grime": 0.0, "rough": 0.72, "wet": 0.65, "moss": 0.08,
 		"moss_color": Color(0.12, 0.15, 0.12)}))
 	_dark = surf("castle_wall_varriation", Color(0.2, 0.21, 0.23), 1.6, _with(repeat, {"mapping": 1,

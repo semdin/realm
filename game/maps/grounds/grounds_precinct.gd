@@ -35,7 +35,7 @@ static func build(world: Node3D) -> Node3D:
 	world.add_child(root)
 	var mats: Dictionary = Mats.materials().duplicate()
 	mats["yard"] = PBR.surface("dirt_ground_01", Color(0.78, 0.68, 0.55), {"metres": 2.0})
-	mats["path"] = PBR.surface("floor_flagstone_01", Color(0.68, 0.66, 0.62), {"metres": 3.0})
+	mats["path"] = PBR.surface("stone_floor", Color(0.86, 0.84, 0.8), {"metres": 3.0})
 	mats["ember"] = _glow(Color(1.0, 0.45, 0.12), 3.0)
 	_trial_hall(root, mats)
 	_hearth_pavilion(root, mats)

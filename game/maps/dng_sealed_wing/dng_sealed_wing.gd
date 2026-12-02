@@ -35,7 +35,7 @@ func _materials() -> void:
 	# the castle's sandstone, dulled by dust and damp
 	_stone = surf("large_sandstone_blocks_01", Color(0.74, 0.7, 0.64), 3.5,
 		{"second": "stone_wall", "tint2": Color(0.6, 0.57, 0.52), "metres2": 2.8, "cover": 0.22, "streaks": 0.45, "grime": 0.6})
-	_floor_mat = surf("floor_flagstone_01", Color(0.5, 0.48, 0.46), 3.0,
+	_floor_mat = surf("stone_floor", Color(0.62, 0.6, 0.57), 3.0,
 		{"second": "dirt_ground_01", "tint2": Color(0.7, 0.64, 0.58), "metres2": 2.5, "cover": 0.3, "macro": 0.22})
 	_vault = surf("plaster_grey_04", Color(0.74, 0.7, 0.64), 3.0, {"grime": 0.0, "streaks": 0.5})
 	_vault_uv = surf("plaster_grey_04", Color(0.7, 0.66, 0.6), 3.5,
@@ -56,7 +56,7 @@ func _materials() -> void:
 	_hall_wall = surf("castle_wall_varriation", Color(0.66, 0.64, 0.62), 3.2,
 		{"second": "large_sandstone_blocks_01", "tint2": Color(0.62, 0.58, 0.52), "metres2": 3.5, "cover": 0.3, "streaks": 0.4})
 	_hall_floor = surf("cobblestone_large_01", Color(0.56, 0.54, 0.5), 3.5,
-		{"second": "floor_flagstone_01", "tint2": Color(0.45, 0.44, 0.42), "metres2": 3.0, "cover": 0.45})
+		{"second": "lichen_rock", "tint2": Color(0.56, 0.55, 0.53), "metres2": 2.6, "cover": 0.45})
 
 func _build() -> void:
 	map_id = "dng_sealed_wing"

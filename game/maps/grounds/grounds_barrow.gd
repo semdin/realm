@@ -69,7 +69,7 @@ static func build(root: Node3D, mats: Dictionary, c: Vector3, rot: float) -> Nod
 	var kerb := PBR.surface("large_sandstone_blocks_01", Color(0.55, 0.57, 0.55), {"metres": 5.0})
 	var dry := PBR.surface("stone_wall", Color(0.58, 0.6, 0.58), {"metres": 2.6})
 	var grass := PBR.surface("leafy_grass", Color(0.42, 0.48, 0.36), {"metres": 3.0})
-	var flags := PBR.surface("floor_flagstone_01", Color(0.52, 0.53, 0.5), {"metres": 4.0})
+	var flags := PBR.surface("lichen_rock", Color(1.25, 1.27, 1.22), {"metres": 2.2})
 	var wood := PBR.surface("medieval_wood", Color(0.3, 0.27, 0.24), {"metres": 1.6})
 	var dark: Material = mats.get("dark")
 	var metal: Material = mats.get("metal")
@@ -357,16 +357,17 @@ static func _forecourt(node: Node3D, flags: Material, kerb: Material, rng: Rando
 			var x := (col - 0.5) * 1.35 + rng.randf_range(-0.12, 0.12)
 			if k > 5 and rng.randf() < 0.45:
 				continue
-			var size := Vector3(rng.randf_range(1.1, 1.4), 0.22, rng.randf_range(0.8, 0.95))
+			var size := Vector3(rng.randf_range(1.1, 1.4), 0.18, rng.randf_range(0.8, 0.95))
 			var base := float(ground.call(x, z))
+			# bedded in the turf: their edges go down into it
 			list.append([rock(size, rng.randi(), 0.05, 0.25),
-				Transform3D(Basis(Vector3.UP, rng.randf_range(-0.12, 0.12)), Vector3(x, base + 0.02, z))])
+				Transform3D(Basis(Vector3.UP, rng.randf_range(-0.12, 0.12)), Vector3(x, base - 0.03, z))])
 	# and on into the passage, up to the mist
 	for k in 3:
 		var z := STONE_Z - 0.2 - k * 0.95
 		var base := float(ground.call(0.0, z))
-		list.append([rock(Vector3(2.6, 0.22, 0.9), rng.randi(), 0.05, 0.25),
-			Transform3D(Basis(Vector3.UP, rng.randf_range(-0.05, 0.05)), Vector3(0, base + 0.02, z))])
+		list.append([rock(Vector3(2.6, 0.18, 0.9), rng.randi(), 0.05, 0.25),
+			Transform3D(Basis(Vector3.UP, rng.randf_range(-0.05, 0.05)), Vector3(0, base - 0.02, z))])
 	_stones(node, list, flags, "Flags")
 	var low: Array = []
 	for k in 7:

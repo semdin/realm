@@ -1,0 +1,32 @@
+{
+  "id": "lichen-rock",
+  "name": "Lichen Rock",
+  "source_page": "https://polyhaven.com/a/lichen_rock",
+  "author": "Rico Cilliers",
+  "license": "CC0-1.0 (Public Domain Dedication)",
+  "license_url": "https://polyhaven.com/license",
+  "license_statement_location": "the Poly Haven license page (https://polyhaven.com/license); see ASSET_CREDITS.md",
+  "retrieved": "2026-12-02",
+  "files": [
+    {
+      "file": "lichen_rock_ao_2k.jpg",
+      "bytes": 2565114,
+      "sha256": "51519468a465b7143ba21ab23c772c050b524c47ff07d05fb9318d61116904ed"
+    },
+    {
+      "file": "lichen_rock_diff_2k.jpg",
+      "bytes": 4010129,
+      "sha256": "f2ec7a10c6cb929653278e00dcfb0e7e07aea178136a37eac7478d2b9cdd5e96"
+    },
+    {
+      "file": "lichen_rock_nor_gl_2k.jpg",
+      "bytes": 4844348,
+      "sha256": "89b28336282a07492080a20725d18c7649ae69b1d8e10187ffe143c804bd6d2c"
+    },
+    {
+      "file": "lichen_rock_rough_2k.jpg",
+      "bytes": 2108970,
+      "sha256": "ad8a3ffad3cc15e8781958179db56dbcc9c82b50021076a0068c9e62d494a4c2"
+    }
+  ]
+}

@@ -186,7 +186,7 @@ func _materials() -> void:
 	_stone = surf("medieval_blocks_03", Color(0.8, 0.83, 0.86), 3.0,
 		{"second": "castle_wall_varriation", "tint2": Color(0.62, 0.64, 0.66), "metres2": 2.6, "cover": 0.3, "streaks": 0.35})
 	_floor_mat = surf("large_floor_tiles_02", Color(0.86, 0.85, 0.83), 4.0,
-		{"second": "floor_flagstone_01", "tint2": Color(0.5, 0.5, 0.5), "metres2": 3.2, "cover": 0.4, "macro": 0.32})
+		{"second": "lichen_rock", "tint2": Color(0.62, 0.63, 0.62), "metres2": 2.6, "cover": 0.4, "macro": 0.32})
 	_vault = surf("plaster_grey_04", Color(0.7, 0.72, 0.75), 3.0, {"grime": 0.0, "streaks": 0.45})
 	_vault_uv = surf("medieval_blocks_03", Color(0.62, 0.64, 0.68), 2.6, {"mapping": 1, "grime": 0.0, "streaks": 0.0, "macro": 0.35})
 	_trim = surf("sandstone_blocks_08", Color(0.74, 0.76, 0.8), 2.0, {"wear": 1.0, "grime": 0.45})
