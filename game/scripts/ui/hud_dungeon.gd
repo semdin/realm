@@ -374,7 +374,7 @@ func open_at(at_portal: String) -> void:
 	_members_key = ""
 	var dungeon := _dungeon()
 	set_title("Dungeon Gate")
-	_banner.setup(I18n.t(String(dungeon.get("display", "Dungeon"))), _boss_art(dungeon))
+	_banner.setup(I18n.t(String(dungeon.get("display", "Dungeon"))), _boss_art(dungeon), _banner_glow(dungeon))
 	_ask()
 	refresh()
 	open()
@@ -390,15 +390,25 @@ func _portal() -> Dictionary:
 			return portal
 	return {}
 
-## The picture of the dungeon's boss (the first boss its steps spawn).
+## The picture of the dungeon's boss (the first boss its steps spawn): its
+## own portrait (by boss_key) when it has one, else its species'.
 static func _boss_art(dungeon: Dictionary) -> Texture2D:
 	for step: Dictionary in dungeon.get("steps", []):
 		for spawn: Dictionary in step.get("spawn", []):
 			if String(spawn.get("role", "")) == "boss":
-				var path := "res://assets/ui/bestiary/%s.png" % String(spawn.get("mob", ""))
-				if ResourceLoader.exists(path):
-					return load(path)
+				for key in [String(spawn.get("boss_key", "")), String(spawn.get("mob", ""))]:
+					var path := "res://assets/ui/bestiary/%s.png" % key
+					if key != "" and ResourceLoader.exists(path):
+						return load(path)
 	return null
+
+## The glow behind the boss on the banner (dungeons.json `banner_glow`, r g
+## b): warm red unless the dungeon says otherwise.
+static func _banner_glow(dungeon: Dictionary) -> Color:
+	var c: Variant = dungeon.get("banner_glow", null)
+	if c is Array and (c as Array).size() >= 3:
+		return Color(float(c[0]), float(c[1]), float(c[2]))
+	return Color(0.55, 0.16, 0.12)
 
 func _ask() -> void:
 	_refresh_t = REFRESH_S
@@ -857,25 +867,28 @@ class DungeonBanner extends Control:
 	var band := ""
 	var medals: Array = []   # [[colour, "15:00"], ...] gold, silver, bronze
 	var art: Texture2D
+	var glow := Color(0.55, 0.16, 0.12)
 
 	func _init() -> void:
 		custom_minimum_size = Vector2(0, 100)
 		mouse_filter = Control.MOUSE_FILTER_IGNORE
 		clip_contents = true
 
-	func setup(p_title: String, p_art: Texture2D) -> void:
+	func setup(p_title: String, p_art: Texture2D, p_glow := Color(0.55, 0.16, 0.12)) -> void:
 		title = p_title
 		art = p_art
+		glow = p_glow
 		queue_redraw()
 
 	func _draw() -> void:
 		var r := Rect2(Vector2.ZERO, size)
 		draw_rect(r, Color("0a0f1a"))
-		# The glow: rings of warm red, fading out from behind the boss.
+		# The glow (warm red unless the dungeon says otherwise), fading out
+		# from behind the boss.
 		var glow_c := Vector2(size.x * 0.8, size.y * 0.5)
 		for i in 12:
 			var t := 1.0 - float(i) / 12.0
-			draw_circle(glow_c, size.y * (0.4 + 1.6 * t), Color(0.55, 0.16, 0.12, 0.035))
+			draw_circle(glow_c, size.y * (0.4 + 1.6 * t), Color(glow.r, glow.g, glow.b, 0.035))
 		if art != null:
 			var h := size.y * 1.45
 			var w := h * art.get_width() / art.get_height()

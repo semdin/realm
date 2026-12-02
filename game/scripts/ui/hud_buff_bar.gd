@@ -47,11 +47,11 @@ const KINDS := {
 	"burn": ["status_burn", "Burning", "Taking fire damage over time.", true],
 	"bleed": ["status_bleed", "Bleeding", "Losing health over time.", true],
 	"weak": ["status_weakened", "Weakened", "Your spells deal less damage.", true],
-	"marked": ["status_despair", "Marked", "The Gaze's light is on you: the well's guards are coming.", true],
-	"veiled": ["ward_shield", "Veiled", "A freed soul hides you from the Gaze.", false],
-	"soul1": ["ward_shield", "Freed Soul", "A soul you freed follows you: it takes a Pallid's kiss for you, veils you once from the Gaze and rides a cage with you.", false],
-	"soul2": ["ward_shield", "Freed Soul", "A soul you freed follows you: it takes a Pallid's kiss for you, veils you once from the Gaze and rides a cage with you.", false],
-	"soul3": ["ward_shield", "Freed Soul", "A soul you freed follows you: it takes a Pallid's kiss for you, veils you once from the Gaze and rides a cage with you.", false],
+	"marked": ["status_marked", "Marked", "The Gaze's light is on you: the well's guards are coming.", true],
+	"veiled": ["status_veiled", "Veiled", "A freed soul hides you from the Gaze.", false],
+	"soul1": ["status_soul", "Freed Soul", "A soul you freed follows you: it takes a Pallid's kiss for you, veils you once from the Gaze and rides a cage with you.", false],
+	"soul2": ["status_soul", "Freed Soul", "A soul you freed follows you: it takes a Pallid's kiss for you, veils you once from the Gaze and rides a cage with you.", false],
+	"soul3": ["status_soul", "Freed Soul", "A soul you freed follows you: it takes a Pallid's kiss for you, veils you once from the Gaze and rides a cage with you.", false],
 }
 # i18n-end
 ## The list is read this often.

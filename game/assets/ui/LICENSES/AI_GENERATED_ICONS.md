@@ -150,3 +150,15 @@ used as an input. Resized with Lanczos to 512 px.
 
 * `icon_morhal_key.png` - Turnkey's Key: a black-iron gaoler's key with a pale soul light in its bow,
   a few links of chain, on wet stone at the lip of a misty well shaft.
+
+## 2026-12-02 additions (fal.ai) - Seedream 5.5, the Morhal Well's effects
+
+Tool: fal.ai `bytedance/seedream/v5.5/edit` (Seedream 5.5, 1024 px, 1:1, transparent PNG output), a
+text prompt plus the project's own `icon_status_despair.png` and `icon_status_slow.png` (on white) as
+the style reference. No third-party image was used as an input. Trimmed to what they draw, centred with
+a 5% margin and resized with Lanczos to 512 px. For the HUD's effect row in the Morhal Well.
+
+* `icon_status_marked.png` - Marked: a black-iron cage lantern with a single pale eye glowing in it,
+  cold light spilling out (the Gaze).
+* `icon_status_soul.png` - Freed Soul: a pale blue-white wisp of light trailing a curl of mist.
+* `icon_status_veiled.png` - Veiled: a ribbon of translucent silver silk wound round a pale soul light.
