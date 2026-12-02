@@ -47,6 +47,7 @@ const KINDS := {
 	"burn": ["status_burn", "Burning", "Taking fire damage over time.", true],
 	"bleed": ["status_bleed", "Bleeding", "Losing health over time.", true],
 	"weak": ["status_weakened", "Weakened", "Your spells deal less damage.", true],
+	"marked": ["status_despair", "Marked", "The Gaze's light is on you: the well's guards are coming.", true],
 }
 # i18n-end
 ## The list is read this often.

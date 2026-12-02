@@ -21,6 +21,9 @@ class_name StatusFX
 ##   poison   a faint green sheen, green vapour rising, bubbles
 ##   knocked  dust where the throw starts and where it lands
 ##   weak     (disarmed) only its name
+##   marked   caught in the Morhal Well's Gaze: its cold light clings to the
+##            body (a pale rim, bands of light crawling up it), pale motes
+##            lifting off it and a soft halo over the head
 ##   rooted   bound where it stands: strands of silk wound round its legs
 ##            and waist over a torn milky film (web_bind.gdshader), pale
 ##            flecks drifting off it; the silk tears away when the hold ends
@@ -48,6 +51,7 @@ const STATUS_POISON := 32
 const STATUS_KNOCKED := 64
 const STATUS_WEAK := 128
 const STATUS_ROOTED := 256
+const STATUS_MARKED := 512
 ## The silk a rooted body is bound in, how see-through it is, and how much of
 ## the body's height it covers.
 const WEB_SHADER := preload("res://assets/shaders/web_bind.gdshader")
@@ -83,7 +87,7 @@ const SLOW_PACE := 0.55
 const MAX_SPLATS := 5
 
 const BITS := [STATUS_STUN, STATUS_FREEZE, STATUS_SLOW, STATUS_BLEED, STATUS_BURN,
-	STATUS_POISON, STATUS_KNOCKED, STATUS_WEAK, STATUS_ROOTED]
+	STATUS_POISON, STATUS_KNOCKED, STATUS_WEAK, STATUS_ROOTED, STATUS_MARKED]
 
 
 static var _materials: Dictionary = {}
@@ -251,6 +255,9 @@ func _begin(bit: int) -> void:
 			_dust(1.0)
 		STATUS_ROOTED:
 			_parts[bit] = _make_web()
+		STATUS_MARKED:
+			_parts[bit] = _holder("Marked", [_make_motes(Color(0.72, 0.86, 1.0, 0.85), 1.1, 12, 1.5, 0.1),
+				_make_mist(Color(0.75, 0.86, 1.0, 0.16), 0.25, 3, 0.7), _make_halo(Color(0.7, 0.85, 1.0, 0.5))])
 
 func _end(bit: int) -> void:
 	for parts in [_parts, _world_parts]:
@@ -299,6 +306,8 @@ func _refresh_overlay() -> void:
 			_cold = _material("cold").duplicate() as ShaderMaterial
 			_cold.set_shader_parameter("reach", clampf(_bounds.size.y * 0.35, 0.2, 1.2))
 		wanted = _cold
+	elif bits & STATUS_MARKED:
+		wanted = _material("marked")
 	elif bits & STATUS_POISON:
 		wanted = _material("poison")
 	elif bits & STATUS_BLEED:
@@ -661,6 +670,20 @@ func _make_motes(colour: Color, rise: float, amount: int, life: float, size: flo
 	motes.color = colour
 	return motes
 
+## A soft glow over the head (the Gaze's mark).
+func _make_halo(colour: Color) -> Sprite3D:
+	var halo := Sprite3D.new()
+	halo.texture = SpellEffect.asset(GLOW_TEX)
+	halo.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	halo.shaded = false
+	halo.double_sided = true
+	halo.modulate = colour
+	halo.pixel_size = 0.0022 * clampf(_radius / 0.45, 0.8, 2.0)
+	halo.position.y = _head + 0.25
+	halo.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(halo)
+	return halo
+
 func _particles(material: Material, amount: int, life: float, size: float) -> CPUParticles3D:
 	var p := CPUParticles3D.new()
 	var quad := QuadMesh.new()
@@ -712,11 +735,11 @@ func _shatter() -> void:
 static func _material(kind: String) -> Material:
 	if _materials.has(kind):
 		return _materials[kind]
-	if kind in ["burn", "ice", "cold", "poison", "blood"]:
+	if kind in ["burn", "ice", "cold", "poison", "blood", "marked"]:
 		# The skin looks (status_skin.gdshader): one shader, a mode each.
 		var skin := ShaderMaterial.new()
 		skin.shader = SKIN_SHADER
-		skin.set_shader_parameter("mode", {"burn": 0, "ice": 1, "cold": 2, "poison": 3, "blood": 4}[kind])
+		skin.set_shader_parameter("mode", {"burn": 0, "ice": 1, "cold": 2, "poison": 3, "blood": 4, "marked": 5}[kind])
 		skin.set_shader_parameter("noise", SpellEffect.asset(NOISE_TEX))
 		# the ice shell sits a little proud of the skin; rime reaches the knees
 		skin.set_shader_parameter("grow", 0.025 if kind == "ice" else 0.004)

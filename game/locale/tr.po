@@ -6395,3 +6395,15 @@ msgstr "Kuyudan soğuk bir hava yükseliyor. Çok aşağıda bir şey şarkı s�
 
 msgid "The well falls silent. Something waits at the bottom."
 msgstr "Kuyu susuyor. Dipte bir şey bekliyor."
+
+msgid "Marked"
+msgstr "İşaretli"
+
+msgid "The Gaze's light is on you: the well's guards are coming."
+msgstr "Göz'ün ışığı üstünde: kuyunun bekçileri sana geliyor."
+
+msgid "The counterweight swings toward the cage..."
+msgstr "Karşı ağırlık kafese doğru sallanıyor..."
+
+msgid "Stand by the counterweight to swing it into the cage (one rider and the stone are weight enough)."
+msgstr "Karşı ağırlığı kafese sallamak için taşın yanında dur (bir kişi ve taş, kafesi indirmeye yeter)."

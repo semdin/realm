@@ -278,10 +278,13 @@ fn serve(args: &[String]) -> AnyResult<()> {
     let store_jobs = store::start(character_store, tx.clone())?;
     let staircase_count = stairs.flights.len();
     let gates = if instanced {
-        Some(pack.gates(&offsets)?)
+        let mut gates = pack.gates(&offsets)?;
+        gates.add_lifts(realm_data::lifts(&content, &o.map, &offsets)?);
+        Some(gates)
     } else {
         None
     };
+    let gaze = realm_data::gaze(&content, &o.map)?;
     let mut sim = Sim::new(
         game,
         terrain,
@@ -318,12 +321,17 @@ fn serve(args: &[String]) -> AnyResult<()> {
     }
     if let Some(gates) = gates {
         println!(
-            "[server] {} copies, {} gates",
+            "[server] {} copies, {} gates, {} lifts",
             offsets.len(),
-            gates.gates.len()
+            gates.gates.len(),
+            gates.lifts.len()
         );
         sim.set_copies(gates);
     }
+    if gaze.is_some() {
+        println!("[server] the Gaze hangs over this map");
+    }
+    sim.set_gaze(gaze);
     println!(
         "[server] map {} ({} colliders, {} nav polygons, {} staircases), content {}..., {} creatures, listening on {}{}",
         o.map,

@@ -225,7 +225,7 @@ impl Sim {
     }
 
     /// Players standing in copy `copy` (entity, conn).
-    fn in_copy(&self, copy: u8) -> Vec<(Entity, ConnId)> {
+    pub(super) fn in_copy(&self, copy: u8) -> Vec<(Entity, ConnId)> {
         let mut out: Vec<(Entity, ConnId)> = self
             .clients
             .iter()
@@ -328,6 +328,7 @@ impl Sim {
         for (id, tick, open) in changes {
             self.send_control(conn, &ServerMsg::Gate { id, tick, open });
         }
+        self.tell_lifts(conn, copy);
         if let Some(i) = self.run_index(copy) {
             let view = self.run_view(i);
             self.send_control(conn, &ServerMsg::Dungeon(Box::new(DungeonMsg::State(view))));
@@ -1870,7 +1871,7 @@ impl Sim {
 
     /// Shoves a player (a breath, a blast): its body flies, held like a
     /// knock so its owner's prediction takes it as the server's.
-    fn push_player(&mut self, player: Entity, push: Vec3, lift: f32) {
+    pub(super) fn push_player(&mut self, player: Entity, push: Vec3, lift: f32) {
         let tick = self.tick;
         let Some(mut p) = self.world.get_mut::<Player>(player) else {
             return;

@@ -122,6 +122,50 @@ pub fn staircases(
     Ok(Staircases::new(flights))
 }
 
+/// The cage lifts of `map` (maps.json map `lifts`), one set per copy
+/// offset (copy `i + 1` stands at `offsets[i]`).
+pub fn lifts(
+    content: &Content,
+    map: &str,
+    offsets: &[realm_sim::Vec3],
+) -> Result<Vec<realm_sim::lifts::Lift>, String> {
+    use realm_sim::lifts::{Lift, LiftSpec};
+    let list = content
+        .file("maps.json")
+        .and_then(|m| m["maps"][map]["lifts"].as_array())
+        .cloned()
+        .unwrap_or_default();
+    let mut specs = Vec::new();
+    for raw in &list {
+        let spec: LiftSpec =
+            serde_json::from_value(without_notes(raw)).map_err(|e| format!("{map} lift: {e}"))?;
+        specs.push(spec);
+    }
+    Ok(offsets
+        .iter()
+        .enumerate()
+        .flat_map(|(i, offset)| {
+            specs
+                .iter()
+                .map(move |spec| Lift::new(spec, (i + 1) as u8, *offset))
+        })
+        .collect())
+}
+
+/// The Gaze of `map` (maps.json map `gaze`), if it has one.
+pub fn gaze(content: &Content, map: &str) -> Result<Option<realm_sim::gaze::Gaze>, String> {
+    let Some(raw) = content
+        .file("maps.json")
+        .map(|m| m["maps"][map]["gaze"].clone())
+        .filter(|v| v.is_object())
+    else {
+        return Ok(None);
+    };
+    let spec: realm_sim::gaze::GazeSpec =
+        serde_json::from_value(without_notes(&raw)).map_err(|e| format!("{map} gaze: {e}"))?;
+    Ok(Some(realm_sim::gaze::Gaze::new(spec)))
+}
+
 /// A copy of `value` with every `_`-prefixed key removed, at any depth.
 #[must_use]
 pub fn without_notes(value: &Value) -> Value {

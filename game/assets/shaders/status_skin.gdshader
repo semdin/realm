@@ -6,6 +6,8 @@ shader_type spatial;
 //   2 frost   rime creeping up from the feet to `reach` metres (slowed)
 //   3 poison  a faint sickly green sheen that pulses
 //   4 blood   wet dark stains running down from the wounds
+//   5 marked  the Gaze's cold light caught on the body: a pale bright rim and
+//             slow bands of light crawling up over it
 // Patterns live in the body's own space (world position minus the mesh's
 // origin), so they ride with the body instead of swimming over it.
 render_mode blend_mix, depth_draw_never, cull_back, shadows_disabled;
@@ -61,6 +63,15 @@ void fragment() {
 		ROUGHNESS = 0.4;
 		EMISSION = vec3(0.25, 0.75, 0.1) * fres * 0.6 * pulse;
 		ALPHA = clamp(0.08 + fres * 0.35 * pulse, 0.0, 0.5);
+	} else if (mode == 5) {
+		float crawl = field(vec3(v_body.x * 1.8, v_body.y * 0.9 - TIME * 0.35, v_body.z * 1.8));
+		float band = smoothstep(0.48, 0.7, crawl);
+		float breathe = 0.8 + 0.2 * sin(TIME * 3.1);
+		ALBEDO = vec3(0.7, 0.82, 0.95);
+		ROUGHNESS = 0.6;
+		SPECULAR = 0.3;
+		EMISSION = vec3(0.6, 0.78, 1.0) * (fres * 1.4 + band * 0.35) * breathe;
+		ALPHA = clamp(fres * 0.55 + band * 0.12, 0.0, 0.7);
 	} else {
 		float run = field(vec3(v_body.x * 2.6, v_body.y * 0.55, v_body.z * 2.6) + vec3(3.1, 0.0, 1.7));
 		float stain = smoothstep(0.64, 0.8, run);

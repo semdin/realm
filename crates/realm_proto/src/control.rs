@@ -191,6 +191,18 @@ pub enum ServerMsg {
     /// Gate `id` of the player's dungeon copy opens (or closes) from server
     /// tick `tick` (scheduled ahead, for the prediction).
     Gate { id: String, tick: u32, open: bool },
+    /// Cage lift `id` of the player's dungeon copy leaves dock `from` (0
+    /// upper, 1 lower) at server tick `tick` and rides `ticks` (scheduled
+    /// ahead, for the prediction).
+    Lift {
+        id: String,
+        tick: u32,
+        from: u8,
+        ticks: u32,
+    },
+    /// Lift `id`'s counterweight swings into its cage (`on`) or back onto its
+    /// hook at server tick `tick`.
+    LiftWeight { id: String, tick: u32, on: bool },
     /// The answer to `ClaimQuest` ("claimed", "not_ready", "bag_full").
     QuestResult {
         quest: String,

@@ -41,6 +41,7 @@ mod rewards;
 mod social;
 mod status;
 mod travel;
+mod well;
 use crate::store::StoreJob;
 use combat::{Bolt, Caster};
 use realm_proto::control::CombatEvent;
@@ -504,6 +505,8 @@ pub struct Sim {
     /// A dungeon map: its copies' gates and runs.
     instanced: bool,
     gates: realm_sim::gates::Gates,
+    /// The Morhal Well's cages and Gaze (well.rs).
+    well: well::Well,
     runs: Vec<Option<dungeon::Run>>,
     free_packs: Vec<usize>,
     runs_told: Vec<realm_proto::coord::RunSummary>,
@@ -699,6 +702,7 @@ impl Sim {
             next_waylink: 0,
             instanced: false,
             gates: realm_sim::gates::Gates::default(),
+            well: well::Well::default(),
             runs: Vec::new(),
             free_packs: Vec::new(),
             runs_told: Vec::new(),
@@ -917,6 +921,7 @@ impl Sim {
         self.expire_trips();
         self.sweep_departing();
         self.tick_runs();
+        self.tick_well();
         self.follow_parts();
         self.tick_hazards();
         self.tick_checks();
@@ -1753,6 +1758,9 @@ impl Sim {
                 }
                 let mut body = player.body;
                 self.stairs.carry(&mut body, input_tick);
+                if has_gates {
+                    self.gates.carry(&mut body, input_tick);
+                }
                 let params = player.restraint.params(&self.params, input_tick);
                 movement::step(&mut body, frame.movement, &params, &self.terrain);
                 // A fall into a shaft ends on the floor below the one the body
@@ -1794,6 +1802,11 @@ impl Sim {
                 } else if body.on_floor
                     && shaft.is_none_or(|offset| {
                         !self.game.voids.iter().any(|v| v.on_rim(body.pos - offset))
+                            || self
+                                .gates
+                                .lifts
+                                .iter()
+                                .any(|l| l.inside(f64::from(input_tick), body.pos))
                     })
                 {
                     player.last_ground = body.pos;

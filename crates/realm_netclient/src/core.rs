@@ -163,6 +163,31 @@ impl ClientCore {
         }
     }
 
+    /// Cage lift `id` leaves dock `from` at server tick `tick`, `ticks` long.
+    pub fn schedule_lift(&mut self, id: &str, tick: u32, from: u8, ticks: u32) {
+        if let Some(lift) = self.gates.lift_mut(1, id) {
+            lift.schedule(realm_sim::lifts::Ride {
+                start: tick,
+                from,
+                ticks,
+            });
+            self.gates_moved = true;
+        }
+    }
+
+    /// Lift `id`'s counterweight swings into its cage (or back) at `tick`.
+    pub fn lift_weight(&mut self, id: &str, tick: u32, on: bool) {
+        if let Some(lift) = self.gates.lift_mut(1, id) {
+            lift.set_weight(tick, on);
+        }
+    }
+
+    /// The copy's cage lifts, for drawing.
+    #[must_use]
+    pub fn lifts(&self) -> &[realm_sim::lifts::Lift] {
+        &self.gates.lifts
+    }
+
     /// Whether gate `id` stands open at `tick`.
     #[must_use]
     pub fn gate_open(&self, id: &str, tick: u32) -> bool {
@@ -239,6 +264,7 @@ impl ClientCore {
             gates.apply(world, frame.tick);
         }
         stairs.carry(body, frame.tick);
+        gates.carry(body, frame.tick);
         movement::step(
             body,
             frame.movement,

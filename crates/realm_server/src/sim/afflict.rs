@@ -7,8 +7,8 @@
 //! labels may run a little behind or ahead of the server's clock).
 
 use realm_proto::{
-    STATUS_BLEED, STATUS_BURN, STATUS_FREEZE, STATUS_KNOCKED, STATUS_POISON, STATUS_ROOTED,
-    STATUS_SLOW, STATUS_STUN, STATUS_WEAK,
+    STATUS_BLEED, STATUS_BURN, STATUS_FREEZE, STATUS_KNOCKED, STATUS_MARKED, STATUS_POISON,
+    STATUS_ROOTED, STATUS_SLOW, STATUS_STUN, STATUS_WEAK,
 };
 use realm_rules::creatures::{Riders, shove_lock_ms};
 use realm_sim::{SIM_HZ, Vec3};
@@ -48,6 +48,8 @@ pub(super) struct Afflictions {
     pub bleed: Option<Venom>,
     pub weak_until: u32,
     pub weak_factor: f32,
+    /// Caught in the Morhal Well's Gaze.
+    pub marked_until: u32,
 }
 
 impl Afflictions {
@@ -69,6 +71,7 @@ impl Afflictions {
         put("burn", self.burn.map_or(0, |v| v.until));
         put("bleed", self.bleed.map_or(0, |v| v.until));
         put("weak", self.weak_until);
+        put("marked", self.marked_until);
         out
     }
 
@@ -110,6 +113,9 @@ impl Afflictions {
         }
         if self.venom.is_some_and(|v| v.until > tick) {
             bits |= STATUS_POISON;
+        }
+        if self.marked_until > tick {
+            bits |= STATUS_MARKED;
         }
         bits
     }

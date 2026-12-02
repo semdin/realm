@@ -27,7 +27,7 @@ use bits::{BitReader, BitWriter, DecodeError};
 pub use ed25519_dalek::{SigningKey, VerifyingKey};
 
 /// Bumped whenever a message layout changes.
-pub const PROTOCOL_VERSION: u16 = 26;
+pub const PROTOCOL_VERSION: u16 = 27;
 
 /// QUIC application protocol name, checked during the TLS handshake.
 pub const ALPN: &[u8] = b"realm/22";
@@ -150,6 +150,8 @@ pub const STATUS_KNOCKED: u16 = 1 << 6;
 pub const STATUS_WEAK: u16 = 1 << 7;
 /// Bound where it stands (a web, a hex): it cannot walk, it can still act.
 pub const STATUS_ROOTED: u16 = 1 << 8;
+/// Caught in the Gaze's light (the Morhal Well): its guards come for it.
+pub const STATUS_MARKED: u16 = 1 << 9;
 /// A body that cannot act while any of these runs.
 pub const STATUS_LOCKED: u16 = STATUS_STUN | STATUS_FREEZE | STATUS_KNOCKED;
 

@@ -2,11 +2,14 @@
 //! every change a moment ahead (a server tick) and tells the run's players
 //! at once, so a client's prediction moves through, or stops at, a gate on
 //! the same input tick as the server does. Closed gates are the world's
-//! moving colliders (a dungeon map has no staircases).
+//! moving colliders (a dungeon map has no staircases), with the copy's cage
+//! lifts (lifts.rs), scheduled the same way.
 
 use parry3d::math::Pose;
 use parry3d::shape::SharedShape;
 
+use crate::lifts::Lift;
+use crate::movement::Body;
 use crate::world::World;
 
 /// One gate of one copy of a dungeon.
@@ -32,11 +35,16 @@ impl Gate {
     }
 }
 
-/// The gates of a map, and which were closed when last applied.
+/// How the moving colliders stood when last applied: which gates were
+/// closed, each lift's height (bits) and whether it was docked.
+type Applied = (Vec<bool>, Vec<(u32, bool)>);
+
+/// The gates and lifts of a map, and how they stood when last applied.
 #[derive(Clone, Default)]
 pub struct Gates {
     pub gates: Vec<Gate>,
-    applied: Option<Vec<bool>>,
+    pub lifts: Vec<Lift>,
+    applied: Option<Applied>,
 }
 
 /// Changes kept per gate (older ones are long past).
@@ -47,13 +55,33 @@ impl Gates {
     pub fn new(gates: Vec<Gate>) -> Self {
         Self {
             gates,
+            lifts: Vec::new(),
             applied: None,
         }
     }
 
+    /// The copies' lifts join the gates (built from the map's lift specs).
+    pub fn add_lifts(&mut self, lifts: Vec<Lift>) {
+        self.lifts.extend(lifts);
+        self.applied = None;
+    }
+
     #[must_use]
     pub fn is_empty(&self) -> bool {
-        self.gates.is_empty()
+        self.gates.is_empty() && self.lifts.is_empty()
+    }
+
+    /// Lift `id` of `copy`, to schedule a ride or a counterweight on.
+    pub fn lift_mut(&mut self, copy: u8, id: &str) -> Option<&mut Lift> {
+        self.applied = None;
+        self.lifts.iter_mut().find(|l| l.copy == copy && l.id == id)
+    }
+
+    /// Carries a body standing in a riding cage from `tick - 1` to `tick`.
+    pub fn carry(&self, body: &mut Body, tick: u32) {
+        for lift in &self.lifts {
+            lift.carry(body, tick);
+        }
     }
 
     /// Opens (or closes) gate `id` of `copy` from `tick` on. Returns
@@ -71,10 +99,14 @@ impl Gates {
         true
     }
 
-    /// Every gate of `copy` closed again from `tick` (a copy reused).
+    /// Every gate of `copy` closed again, its cages docked above (a copy
+    /// reused).
     pub fn reset(&mut self, copy: u8) {
         for g in self.gates.iter_mut().filter(|g| g.copy == copy) {
             g.changes.clear();
+        }
+        for l in self.lifts.iter_mut().filter(|l| l.copy == copy) {
+            l.reset();
         }
         self.applied = None;
     }
@@ -94,20 +126,38 @@ impl Gates {
             .collect()
     }
 
-    /// Makes the world's moving colliders the gates closed at `tick`.
+    /// Makes the world's moving colliders the gates closed at `tick` and
+    /// the lifts as they stand then.
     pub fn apply(&mut self, world: &mut World, tick: u32) {
         let closed: Vec<bool> = self.gates.iter().map(|g| !g.open_at(tick)).collect();
-        if self.applied.as_ref() == Some(&closed) {
+        let lifts: Vec<(u32, bool)> = self
+            .lifts
+            .iter()
+            .map(|l| {
+                (
+                    l.height_at(f64::from(tick)).to_bits(),
+                    l.docked_at(tick).is_some(),
+                )
+            })
+            .collect();
+        if self
+            .applied
+            .as_ref()
+            .is_some_and(|(c, l)| *c == closed && *l == lifts)
+        {
             return;
         }
-        let colliders: Vec<(Pose, SharedShape)> = self
+        let mut colliders: Vec<(Pose, SharedShape)> = self
             .gates
             .iter()
             .zip(&closed)
             .filter(|(_, c)| **c)
             .map(|(g, _)| (g.pose, g.shape.clone()))
             .collect();
+        for lift in &self.lifts {
+            lift.solid_at(f64::from(tick), &mut colliders);
+        }
         world.set_moving(&colliders);
-        self.applied = Some(closed);
+        self.applied = Some((closed, lifts));
     }
 }

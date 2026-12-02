@@ -52,8 +52,14 @@ const RAMP_T := 0.5
 const RAMP_START := [129.375, 331.875, 129.375, 331.875, 129.375]
 ## Broken gallery (ring, first segment angle, segments): a fall to the next.
 const DROPS := [[1, 247.5, 2], [2, 292.5, 2], [3, 67.5, 2]]
-## The lifts' shafts (angle, from ring, to ring): drawn cages, no collider yet.
+## The lifts (angle, upper ring, lower ring): the cage hangs in the void
+## CAGE_R from the axis, its door at the parapet's gap (one parapet segment,
+## centred on the angle). maps.json map `lifts` carries the same numbers for
+## the server (center = at(CAGE_R, angle), yaw = angle, the counterweight's
+## hook at hook_point).
 const CAGES := [[90.0, 1, 2], [270.0, 3, 4]]
+const CAGE_R := 11.65
+const CAGE_HALF := 1.3
 ## The barrow chamber the way in opens from.
 const CHAMBER_HALF_X := 6.0
 const CHAMBER_Z := Vector2(22.5, 39.0)
@@ -119,8 +125,10 @@ static func solids() -> Array:
 				out.append(radial((R_VOID + R_WALL) * 0.5, a, y - FLOOR_T * 0.5,
 					Vector3(_tangent(R_WALL) + 0.1, FLOOR_T, R_WALL - R_VOID), "floor"))
 			# the parapet over the void: no way down but the ramps and the falls
+			# (and the cages, docked at its gaps)
 			var pr := R_VOID + PARAPET_T * 0.5
-			out.append(radial(pr, a, y + PARAPET_H * 0.5, Vector3(_tangent(pr) + 0.1, PARAPET_H, PARAPET_T), "parapet"))
+			if not dock_gap(i, a):
+				out.append(radial(pr, a, y + PARAPET_H * 0.5, Vector3(_tangent(pr) + 0.1, PARAPET_H, PARAPET_T), "parapet"))
 			# a pillar every fourth segment, out of the ramps and falls, and
 			# clear of the ramp from the gallery above (its tail passes a
 			# pillar's height over this floor) and of where it lands
@@ -135,6 +143,18 @@ static func solids() -> Array:
 		out.append(radial(0.0, _seg_angle(k), by - 0.5, Vector3(_tangent(R_WALL), 1.0, 2.0 * R_WALL), "floor"))
 	out.append_array(chamber())
 	return out
+
+## Whether ring `i`'s parapet segment at `degrees` is a cage's door.
+static func dock_gap(i: int, degrees: float) -> bool:
+	for c: Array in CAGES:
+		if (i == int(c[1]) or i == int(c[2])) and absf(angle_difference(deg_to_rad(degrees), deg_to_rad(float(c[0])))) < 0.01:
+			return true
+	return false
+
+## Where cage `c`'s counterweight hangs: on its upper gallery, one segment on
+## from the door, near the parapet.
+static func hook_point(c: Array) -> Vector3:
+	return at(14.6, float(c[0]) + 360.0 / SEGMENTS, ring_y(int(c[1])))
 
 ## Ramp `i`: from ring i down to ring i + 1 along the wall, in pieces whose
 ## tops meet on the descending line.

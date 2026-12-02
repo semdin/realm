@@ -546,7 +546,9 @@ fn main() -> AnyResult<()> {
                     | realm_proto::control::ServerMsg::Arrived { .. }
                     | realm_proto::control::ServerMsg::Waylink(_)
                     | realm_proto::control::ServerMsg::Dungeon(_)
-                    | realm_proto::control::ServerMsg::Gate { .. },
+                    | realm_proto::control::ServerMsg::Gate { .. }
+                    | realm_proto::control::ServerMsg::Lift { .. }
+                    | realm_proto::control::ServerMsg::LiftWeight { .. },
                 ) => {}
                 NetEvent::Control(
                     realm_proto::control::ServerMsg::Sanction { .. }

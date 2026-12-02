@@ -10,7 +10,9 @@
 //! server snapshot resumes from exactly the server's numbers.
 
 pub mod gates;
+pub mod gaze;
 pub mod input;
+pub mod lifts;
 pub mod movement;
 pub mod nav;
 pub mod pack;

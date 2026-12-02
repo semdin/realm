@@ -12,11 +12,14 @@ extends "res://maps/dng_common/dungeon_view.gd"
 ## Positions are local to the copy (the scene stands at the copy's offset).
 
 const Layout := preload("res://maps/dng_morhal_well/well_layout.gd")
+const Machinery := preload("res://maps/dng_morhal_well/well_machinery.gd")
 const COLD := Color(0.62, 0.8, 1.0)
 const WARM := Color(1.0, 0.66, 0.36)
 
 var _cage_mat: Material
 var _pool_mat: StandardMaterial3D
+## The cages and the Gaze, drawn from the server's schedule.
+var machinery: Node3D
 
 func _materials() -> void:
 	# cold, damp stone: dark blocks, the floors flagged and wet
@@ -118,48 +121,19 @@ func _dress() -> void:
 	pool.mesh = pm
 	pool.position = Vector3(0, by + 0.03, 0)
 	dressing.add_child(pool)
-	# The Gaze: a pale lantern on a chain, hung over the void.
-	var chain := MeshInstance3D.new()
-	var ch := CylinderMesh.new()
-	ch.top_radius = 0.06
-	ch.bottom_radius = 0.06
-	ch.height = Layout.WALL_OVER + Layout.RING_STEP * 1.5
-	ch.material = _cage_mat
-	chain.mesh = ch
-	chain.position = Vector3(0, top + Layout.WALL_OVER - ch.height * 0.5, 0)
-	dressing.add_child(chain)
-	var eye_y := top - Layout.RING_STEP * 1.5
-	var eye := MeshInstance3D.new()
-	var sm := SphereMesh.new()
-	sm.radius = 0.8
-	sm.height = 1.6
-	var glow := StandardMaterial3D.new()
-	glow.albedo_color = COLD.darkened(0.5)
-	glow.emission_enabled = true
-	glow.emission = COLD
-	glow.emission_energy_multiplier = 0.8
-	sm.material = glow
-	eye.mesh = sm
-	eye.position = Vector3(0, eye_y, 0)
-	dressing.add_child(eye)
-	_light(Vector3(0, eye_y, 0), COLD, 1.4, 20.0)
-	# The lifts' cages where they will run (no collider yet).
-	for c: Array in Layout.CAGES:
-		_cage(float(c[0]), Layout.ring_y(int(c[1])), Layout.ring_y(int(c[2])))
+	# The Gaze and the cages are drawn by the machinery (setup).
 
 ## A torch on the shaft wall at `degrees`, `y`.
 func _wall_torch(degrees: float, y: float, color: Color) -> void:
 	_torch(Layout.at(Layout.R_WALL - 0.4, degrees, y), color, 1.1, 11.0)
 
-## A lift's cage hung in its shaft at the upper ring, its rails down to the
-## lower one.
-func _cage(degrees: float, y_hi: float, y_lo: float) -> void:
-	var basis := Basis(Vector3.UP, deg_to_rad(degrees))
-	var center := Layout.at(19.0, degrees, 0.0)
-	for corner in [Vector2(-1.4, -1.4), Vector2(1.4, -1.4), Vector2(-1.4, 1.4), Vector2(1.4, 1.4)]:
-		var p := center + basis * Vector3(corner.x, 0, corner.y)
-		_deco(Vector3(p.x, (y_hi + 3.0 + y_lo) * 0.5, p.z), Vector3(0.12, y_hi + 3.0 - y_lo, 0.12), _cage_mat)
-	_deco(Vector3(center.x, y_hi + 3.0, center.z), Vector3(3.0, 0.2, 3.0), _cage_mat)
+func setup(session: Node, main: Node) -> void:
+	super.setup(session, main)
+	if machinery == null and DisplayServer.get_name() != "headless":
+		machinery = Machinery.new()
+		machinery.name = "Machinery"
+		add_child(machinery)
+		machinery.setup(session, main, _iron, _floor_mat, _rubble_mat)
 
 ## Every way out as its pool of light, on the floor it stands on (the base
 ## puts them all on floor_y; this map has floors at six heights).

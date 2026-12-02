@@ -338,6 +338,9 @@ struct RealmSession {
     /// the tick the core collides with (a second copy, so drawing never
     /// touches the prediction's).
     stair_view: realm_sim::staircase::Staircases,
+    /// The map's Gaze (the Morhal Well), drawn from the same pure function
+    /// of the tick the server judges by.
+    gaze: Option<realm_sim::gaze::Gaze>,
 }
 
 #[godot_api]
@@ -372,6 +375,7 @@ impl INode for RealmSession {
             next_op: 1,
             way: way::WayCache::default(),
             stair_view: realm_sim::staircase::Staircases::default(),
+            gaze: None,
         }
     }
 
@@ -464,7 +468,11 @@ impl RealmSession {
                     } else {
                         pack.world_copies(&[offset])
                     };
-                    let gates = pack.gates(&[offset]);
+                    let gates = pack.gates(&[offset]).and_then(|mut g| {
+                        g.add_lifts(realm_data::lifts(content, &pack.map, &[offset])?);
+                        Ok(g)
+                    });
+                    self.gaze = realm_data::gaze(content, &pack.map).ok().flatten();
                     let stair_view = realm_data::staircases(content, pack).unwrap_or_default();
                     match (world, realm_data::staircases(content, pack), gates) {
                         (Ok(world), Ok(stairs), Ok(gates)) => {
@@ -534,6 +542,21 @@ impl RealmSession {
                 NetEvent::Control(ServerMsg::Gate { id, tick, open }) => {
                     if let Some(core) = self.core.as_mut() {
                         core.schedule_gate(&id, tick, open);
+                    }
+                }
+                NetEvent::Control(ServerMsg::Lift {
+                    id,
+                    tick,
+                    from,
+                    ticks,
+                }) => {
+                    if let Some(core) = self.core.as_mut() {
+                        core.schedule_lift(&id, tick, from, ticks);
+                    }
+                }
+                NetEvent::Control(ServerMsg::LiftWeight { id, tick, on }) => {
+                    if let Some(core) = self.core.as_mut() {
+                        core.lift_weight(&id, tick, on);
                     }
                 }
                 NetEvent::Control(ServerMsg::Travel {
@@ -768,6 +791,82 @@ impl RealmSession {
             out.push(&g.to_variant());
         }
         out
+    }
+
+    /// The copy's cage lifts as they stand where the player's own body is
+    /// drawn: [{`id`, `floor` (the cage floor's centre), `yaw` (radians, the
+    /// door's way), `half` (inner half width), `floors` (the two docks'
+    /// heights), `docked` (-1 riding, 0 upper, 1 lower), `ride` (0..1 of the
+    /// ride under way or last made), `weighted`, `weight_at` (seconds since
+    /// the counterweight last swung), `hook` (its hook, when it has one)}],
+    /// world space.
+    #[func]
+    fn lifts(&self) -> VarArray {
+        let mut out = VarArray::new();
+        let Some(core) = self.core.as_ref() else {
+            return out;
+        };
+        let now = core.tick();
+        let tick = f64::from(now) - 1.0 + f64::from(self.clock.alpha());
+        let v = |p: realm_sim::Vec3| Vector3::new(p.x, p.y, p.z);
+        for lift in core.lifts() {
+            let mut d = VarDictionary::new();
+            d.set("id", &GString::from(lift.id.as_str()).to_variant());
+            d.set("floor", &v(lift.floor_at(tick)).to_variant());
+            d.set("yaw", &lift.yaw().to_variant());
+            d.set("half", &lift.half().to_variant());
+            let [a, b] = lift.floors();
+            d.set("floors", &Vector2::new(a, b).to_variant());
+            d.set(
+                "docked",
+                &lift.docked_at(now).map_or(-1_i64, i64::from).to_variant(),
+            );
+            let ride = lift.rides.iter().rev().find(|r| f64::from(r.start) <= tick);
+            let u = ride.map_or(1.0, |r| {
+                ((tick - f64::from(r.start)) / f64::from(r.ticks.max(1))).clamp(0.0, 1.0)
+            });
+            d.set("ride", &u.to_variant());
+            d.set("weighted", &lift.weighted(now).to_variant());
+            let since = lift
+                .weights
+                .iter()
+                .rev()
+                .find(|(t, _)| f64::from(*t) <= tick)
+                .map_or(1.0e6, |(t, _)| {
+                    (tick - f64::from(*t)) / f64::from(realm_sim::SIM_HZ)
+                });
+            d.set("weight_at", &since.to_variant());
+            if let Some(hook) = lift.counterweight {
+                d.set("hook", &v(hook).to_variant());
+            }
+            out.push(&d.to_variant());
+        }
+        out
+    }
+
+    /// The Gaze where the player's own body is drawn: {`eye` (the lantern),
+    /// `dir` (the beam's unit direction), `half_angle` (radians), `reach`},
+    /// world space; empty on a map without one.
+    #[func]
+    fn gaze(&self) -> VarDictionary {
+        let mut d = VarDictionary::new();
+        let (Some(core), Some(gaze)) = (self.core.as_ref(), self.gaze.as_ref()) else {
+            return d;
+        };
+        let tick = f64::from(core.tick()) - 1.0 + f64::from(self.clock.alpha());
+        let (eye, dir) = gaze.pose_at(tick);
+        let o = realm_rules::dungeons::copy_offset(self.copy);
+        d.set(
+            "eye",
+            &Vector3::new(eye.x + o[0], eye.y + o[1], eye.z + o[2]).to_variant(),
+        );
+        d.set("dir", &Vector3::new(dir.x, dir.y, dir.z).to_variant());
+        d.set(
+            "half_angle",
+            &gaze.spec().half_angle.to_radians().to_variant(),
+        );
+        d.set("reach", &gaze.spec().reach.to_variant());
+        d
     }
 
     /// Asks what the dungeon behind gate `portal` asks of the party (the

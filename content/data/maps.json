@@ -277,6 +277,39 @@
           "rim": 13.9
         }
       ],
+      "_lifts": "The cages (well_layout.gd CAGES): hung in the void CAGE_R 11.65 from the axis at the parapet's gap, docked flush with an upper and a lower gallery; a ride needs two riders, or one and the counterweight swung in from its hook (hook_point: one segment on, 14.6 from the axis).",
+      "lifts": [
+        {
+          "id": "cage_east",
+          "center": [11.65, 0.0],
+          "yaw": 90.0,
+          "floors": [2288.0, 2276.0],
+          "ride_s": 7.0,
+          "weighted_ride_s": 12.0,
+          "counterweight": [14.319, 2288.0, -2.848]
+        },
+        {
+          "id": "cage_west",
+          "center": [-11.65, 0.0],
+          "yaw": 270.0,
+          "floors": [2264.0, 2252.0],
+          "ride_s": 7.0,
+          "weighted_ride_s": 12.0,
+          "counterweight": [-14.319, 2264.0, 2.848]
+        }
+      ],
+      "_gaze": "The Gaze over the shaft: it hangs 3.5 m over one gallery while its beam turns once round the shaft (turn_s), sinks to the next (move_s), and after the lowest climbs back (return_s); the beam aims aim_radius out and aim_drop below the lantern; a player's head in its cone within reach with nothing solid between is Marked.",
+      "gaze": {
+        "center": [0.0, 0.0],
+        "levels": [2303.5, 2291.5, 2279.5, 2267.5, 2255.5],
+        "aim_radius": 17.0,
+        "aim_drop": 3.5,
+        "turn_s": 18.0,
+        "move_s": 3.0,
+        "return_s": 8.0,
+        "half_angle": 12.0,
+        "reach": 22.0
+      },
       "safe_zones": [],
       "entity_set": "",
       "respawn_spawn": "entry",
