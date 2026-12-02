@@ -200,6 +200,11 @@ func _ready() -> void:
 	_work.append(func() -> void: pass)
 	_plan_creatures(String(get_parent().get("map_name")) if get_parent() != null else "")
 	_work.append(_add_hero)
+	# every wand's own model (the hero holds only the starter's): another
+	# player's wand is read and its materials drawn here, not as it comes
+	# into view
+	for path: String in HeroAppearance.wand_models():
+		_work.append(_add_model.bind(path))
 	_work.append(_add_combat_extras)
 	for spell: Array in _spell_stages():
 		_work.append(_fire_stage.bindv(spell))

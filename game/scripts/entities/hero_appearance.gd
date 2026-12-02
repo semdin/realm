@@ -69,6 +69,40 @@ static func wand_tip(root: Node) -> Node3D:
 	return attachment.find_child("WandTip", true, false) as Node3D
 
 
+## The model of wand `id`: its own (items.json `model`, the tiered wands in
+## assets/models/props/wands/, built in this prop's frame - grip at the origin,
+## tip at WAND_TIP_LOCAL - by the old art pipeline's
+## art/wands/scripts/build_wands_from_concepts.py), or the plain `WAND` for a
+## wand without one. A model the item names but the game lacks is reported:
+## every wand silently drew the plain prop while the tiered models were missing.
+static func _wand_model(id: String) -> Node3D:
+	var path := String(Items.item(id).get("model", ""))
+	var scene: PackedScene = null
+	if path != "":
+		if ResourceLoader.exists(path):
+			scene = load(path) as PackedScene
+		if scene == null:
+			push_warning("wand %s: model %s is not in the game, drawing the plain wand" % [id, path])
+	if scene == null:
+		scene = WAND
+	return scene.instantiate() as Node3D
+
+
+## Every wand's own model (`model` of each main-hand item; ShaderWarmup draws
+## them once).
+static func wand_models() -> PackedStringArray:
+	var out := PackedStringArray()
+	var items: Variant = RealmContent.table("items")
+	if not (items is Dictionary):
+		return out
+	for item: Variant in (items as Dictionary).values():
+		if item is Dictionary and ((item as Dictionary).get("slots", []) as Array).has("main_hand"):
+			var path := String((item as Dictionary).get("model", ""))
+			if path != "" and not out.has(path):
+				out.append(path)
+	return out
+
+
 ## The existing prop follows the same wrist on both the live model and preview.
 ## This is presentation only: the server owns what is equipped.
 static func show_equipped_wand(root: Node, entry: Dictionary) -> void:
@@ -108,11 +142,7 @@ static func show_equipped_wand(root: Node, entry: Dictionary) -> void:
 	skeleton.add_child(attachment)
 	var grip := wand_grip_transform(skeleton)
 	RigFollower.of(skeleton).attach(attachment, bone, grip)
-	# A tiered wand names its own model (items.json `model`, authored in this
-	# prop's frame by art/wands/scripts/build_wands.py); others keep the default.
-	var model_path := String(Items.item(String(entry.get("id", ""))).get("model", ""))
-	var scene: PackedScene = load(model_path) as PackedScene if model_path != "" and ResourceLoader.exists(model_path) else WAND
-	var wand := scene.instantiate() as Node3D
+	var wand := _wand_model(String(entry.get("id", "")))
 	wand.transform = Transform3D(Basis().scaled(Vector3.ONE * WAND_SCALE), Vector3.ZERO)
 	attachment.add_child(wand)
 	# One definition of "the wand's tip", authored in the prop's own space so it
