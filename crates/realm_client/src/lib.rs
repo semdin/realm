@@ -1067,6 +1067,30 @@ impl RealmSession {
         core.world().line_hit(a, b).unwrap_or(1.0)
     }
 
+    /// The ground straight under `from` within `depth`, as the bodies stand
+    /// on it (the terrain grid's own triangle, a floor, a stair tread, a
+    /// moving staircase where it stands now): a plane through the point met,
+    /// with that surface's normal. A plane with no normal when nothing is
+    /// there. The drawn feet are put on it (FootPlantModifier).
+    #[func]
+    fn ground_below(&self, from: Vector3, depth: f32) -> Plane {
+        let Some(core) = self.core.as_ref() else {
+            return Plane::invalid();
+        };
+        let origin = realm_sim::Vec3::new(from.x, from.y, from.z);
+        match core.world().ray_down(origin, depth) {
+            Some(hit) => {
+                let n = Vector3::new(hit.normal.x, hit.normal.y, hit.normal.z);
+                let p = Vector3::new(hit.point.x, hit.point.y, hit.point.z);
+                Plane {
+                    normal: n,
+                    d: n.dot(p),
+                }
+            }
+            None => Plane::invalid(),
+        }
+    }
+
     /// What a ray from `origin` along `dir` meets within `reach`: `entity`
     /// (the nearest creature or other player whose body it passes through, 0
     /// = none), `point` (where it meets that body or the world).

@@ -270,25 +270,77 @@ static func _nearest_road_point(from: Vector2, dir: Vector2) -> Vector2:
 
 # --------------------------------------------------------- Hearth Pavilion
 
-## An open stone pavilion round the hearth by the castle approach: four
-## columns, a pyramid roof and a back wall behind the hearth.
-static func _hearth_pavilion(root: Node3D, mats: Dictionary) -> void:
+## The pavilion's paving: a level floor over a PAVILION_FLOOR square round
+## the hearth, its cobbles PAVING thick, laid FLOOR_OVER over the highest
+## ground under it (sampled every FLOOR_STEP metres) on a plinth down to
+## FLOOR_SINK under the lowest. The ground rises ~0.47 m across the square
+## (a 5 % bank): a slab laid at the ground of its middle had the grass up
+## through its high side.
+const PAVILION_FLOOR := 9.0
+const PAVING := 0.16
+const FLOOR_OVER := 0.03
+const FLOOR_SINK := 0.25
+const FLOOR_STEP := 0.25
+
+## The pavilion's frame and floor: {"centre" (its middle, on the ground there:
+## the columns, beams and roof stand from it), "rot", "top", "bottom" (the
+## floor's)}, or {} without the hearth on the grounds.
+static func pavilion_floor() -> Dictionary:
 	var travel: Variant = RealmContent.table("travel")
 	var nodes: Dictionary = (travel as Dictionary).get("nodes", {}) if travel is Dictionary else {}
 	var node: Dictionary = nodes.get("hearth_pavilion", {})
 	if node.is_empty() or String(node.get("map", "")) != MAP:
-		return
+		return {}
 	var raw: Array = node.get("pos", [0.0, 0.0, 0.0])
 	var h := Layout.ground(float(raw[0]), float(raw[2]))
 	var rot := deg_to_rad(float(node.get("yaw", 0.0)))
+	var c := h + Basis(Vector3.UP, rot) * Vector3.BACK * 2.0
+	c.y = Layout.ground(c.x, c.z).y
+	var span := Layout.ground_span(Vector2(c.x, c.z), Vector2(PAVILION_FLOOR, PAVILION_FLOOR), rot, FLOOR_STEP)
+	return {"centre": c, "rot": rot, "top": span.y + FLOOR_OVER, "bottom": span.x - FLOOR_SINK}
+
+
+## The pavilion floor for the grounds' collider patch (map_solids.gd):
+## {"boxes": the floor's box (ground for bodies, not an obstacle), "remove":
+## the box that takes out the old world's slab it replaces (0.16 m round the
+## ground at the pavilion's middle)}, or {} without terrain to measure.
+static func pavilion_solids() -> Dictionary:
+	var f := pavilion_floor()
+	if f.is_empty() or is_nan(Layout.height_at(f["centre"].x, f["centre"].z)):
+		return {}
+	var c: Vector3 = f["centre"]
+	var top: float = f["top"]
+	var bottom: float = f["bottom"]
+	var floor_box := _patch_box(Vector3(c.x, (top + bottom) * 0.5, c.z),
+		Vector3(PAVILION_FLOOR * 0.5, (top - bottom) * 0.5, PAVILION_FLOOR * 0.5),
+		rad_to_deg(float(f["rot"])), "Hearth Pavilion floor")
+	floor_box["obstacle"] = false
+	var reach := PAVILION_FLOOR * 0.5 * (absf(cos(float(f["rot"]))) + absf(sin(float(f["rot"])))) + 0.05
+	var old := {"note": "Hearth Pavilion: the old slab at the ground of its middle",
+		"min": [snappedf(c.x - reach, 0.01), snappedf(c.y - 0.12, 0.01), snappedf(c.z - reach, 0.01)],
+		"max": [snappedf(c.x + reach, 0.01), snappedf(c.y + 0.12, 0.01), snappedf(c.z + reach, 0.01)]}
+	return {"boxes": [floor_box], "remove": [old]}
+
+
+## An open stone pavilion round the hearth by the castle approach: four
+## columns, a pyramid roof and a back wall behind the hearth, on its level
+## floor (pavilion_floor).
+static func _hearth_pavilion(root: Node3D, mats: Dictionary) -> void:
+	var f := pavilion_floor()
+	if f.is_empty():
+		return
+	var c: Vector3 = f["centre"]
+	var rot: float = f["rot"]
 	var basis := Basis(Vector3.UP, rot)
 	var fwd := basis * Vector3.BACK
 	var side := basis * Vector3.RIGHT
-	var c := h + fwd * 2.0
-	c.y = Layout.ground(c.x, c.z).y
 	var kit := ArchKit.new()
 	var half := 3.6
-	kit.box(c + Vector3(0, 0.0, 0), Vector3(9.0, 0.16, 9.0), rot, "cobble")
+	var top: float = f["top"]
+	var bottom: float = f["bottom"]
+	kit.box(Vector3(c.x, top - PAVING * 0.5, c.z), Vector3(PAVILION_FLOOR, PAVING, PAVILION_FLOOR), rot, "cobble")
+	kit.box(Vector3(c.x, (bottom + top - PAVING) * 0.5, c.z),
+		Vector3(PAVILION_FLOOR - 0.04, top - PAVING - bottom, PAVILION_FLOOR - 0.04), rot, "trim")
 	for sx in [-1.0, 1.0]:
 		for sz in [-1.0, 1.0]:
 			var p: Vector3 = c + side * sx * half + fwd * sz * half

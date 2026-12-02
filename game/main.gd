@@ -749,6 +749,7 @@ func _ready() -> void:
 		return
 	session = ClassDB.instantiate("RealmSession")
 	add_child(session)
+	HeroView.ground_probe = Callable(session, &"ground_below")
 	var ok: bool
 	if trip_map != "":
 		# a trip brought the player here: join with its ticket

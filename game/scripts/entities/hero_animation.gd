@@ -90,6 +90,9 @@ var skeleton: Skeleton3D
 var cast_layer: CastLayerModifier
 ## The upper body's give under a blow (HeroView.recoil), over the cast layer.
 var hit_recoil: HitRecoilModifier
+## The feet on the ground under them (a HeroView's body only).
+const FootPlantScript := preload("res://scripts/entities/foot_plant_modifier.gd")
+var foot_plant: SkeletonModifier3D
 
 var current_state := ""
 var current_clip := ""
@@ -163,6 +166,12 @@ func setup(animation_player: AnimationPlayer, skeleton_node: Skeleton3D, host: N
 		hit_recoil = HitRecoilModifier.new()
 		hit_recoil.name = "HitRecoilModifier"
 		skeleton_node.add_child(hit_recoil)
+		# a hero in the world stands its feet on the ground under them
+		if host is HeroView:
+			foot_plant = FootPlantScript.new()
+			foot_plant.name = "FootPlantModifier"
+			foot_plant.host = host
+			skeleton_node.add_child(foot_plant)
 	_set_weight("os_blend", 0.0)
 	_set_weight("cast_blend", 0.0)
 	for name in LOOPING:
@@ -521,7 +530,7 @@ func _on_skeleton_child(child: Node) -> void:
 
 static func _set_layer_active(node: Node, on: bool) -> void:
 	if node is CastLayerModifier or node is WandGripModifier or node is BroomGripModifier \
-			or node is HitRecoilModifier:
+			or node is HitRecoilModifier or node.get_script() == FootPlantScript:
 		(node as SkeletonModifier3D).active = on
 
 func tick(delta: float) -> void:

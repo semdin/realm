@@ -25,7 +25,10 @@ extends SceneTree
 ## (assets/terrain/grounds/scatter, GroundsScatter; the far-tree impostors
 ## are the same instances) and sized from each model's own mesh. They are
 ## `obstacle` boxes: solid to bodies and cut out of the navmesh, but not
-## ground for what the server places from the sky.
+## ground for what the server places from the sky. The drawn sites' own
+## solids follow: the barrow mouth's stones, and the Hearth Pavilion's level
+## floor (ground; the terrain is loaded to measure it) with a `remove` for the
+## old world's slab under it.
 ##
 ## A trunk gets a box around its lowest TRUNK_TOP metres, inside the drawn
 ## trunk at every height of that band (the trunk mesh's cross-sections; the
@@ -39,7 +42,11 @@ extends SceneTree
 const MAPS := ["spider_caverns", "dng_trial", "dng_sealed_wing", "dng_spider_lair"]
 
 const Scatter = preload("res://maps/grounds/grounds_scatter.gd")
-const Precinct = preload("res://maps/grounds/grounds_precinct.gd")
+## Loaded when the solids are made, not preloaded: the precinct's labels name
+## the I18n autoload, which a script run with -s compiles before it exists.
+const PRECINCT := "res://maps/grounds/grounds_precinct.gd"
+const Layout = preload("res://maps/grounds/grounds_layout.gd")
+const GROUNDS_TERRAIN := "res://maps/grounds/grounds_terrain.tscn"
 const DungeonView = preload("res://maps/dng_common/dungeon_view.gd")
 const STALAG := "res://assets/models/caverns/cavern_stalag.glb"
 ## The spires' bands (fractions of the stalag mesh's height): the broad foot,
@@ -137,17 +144,24 @@ func _run() -> void:
 		quit(1 if failed else 0)
 		return
 	var grounds := _grounds_solids()
+	var pavilion := _pavilion_solids()
+	grounds.append_array(pavilion.get("boxes", []))
 	if out_dir != "":
 		# One box a line: some twenty thousand of them.
 		var lines := PackedStringArray()
 		for b: Dictionary in grounds:
 			lines.append("    " + JSON.stringify(b))
-		var text := "{\n  \"_comment\": %s,\n  \"boxes\": [\n%s\n  ]\n}\n" % [JSON.stringify(
+		var removed := PackedStringArray()
+		for r: Dictionary in pavilion.get("remove", []):
+			removed.append("    " + JSON.stringify(r))
+		var text := "{\n  \"_comment\": %s,\n  \"boxes\": [\n%s\n  ],\n  \"remove\": [\n%s\n  ]\n}\n" % [JSON.stringify(
 			"Obstacles for the grounds' trees and big rocks (the Terrain3D instancer's baked instances, " +
 			"assets/terrain/grounds/scatter), sized from each model's mesh by game/maps/dng_common/map_solids.gd " +
 			"--write. Trunks boxed over their lowest 3 m inside the drawn bark, rocks inside their drawn shape. " +
-			"Solid to bodies, cut out of the navmesh, not ground for placing from the sky. Applied by realm_worldc patch."),
-			",\n".join(lines)]
+			"Solid to bodies, cut out of the navmesh, not ground for placing from the sky. Then the drawn sites' " +
+			"own solids: the barrow mouth's stones, and the Hearth Pavilion's floor (ground, not an obstacle; " +
+			"`remove` takes out the old world's slab it replaces). Applied by realm_worldc patch."),
+			",\n".join(lines), ",\n".join(removed)]
 		failed = not _write(out_dir.path_join("grounds.json"), text, grounds.size()) or failed
 	quit(1 if failed else 0)
 
@@ -269,9 +283,27 @@ func _grounds_solids() -> Array:
 	print("map grounds: %d trees, %d rocks boxed: %d obstacle boxes" % [trees, rocks, out.size()])
 	# the purpose-built places' solids drawn from code (the Morhal Well's
 	# barrow mouth)
-	var sites := Precinct.barrow_solids()
+	var sites: Array = load(PRECINCT).barrow_solids()
 	out.append_array(sites)
 	print("map grounds: %d site boxes (barrow mouth)" % sites.size())
+	return out
+
+## The Hearth Pavilion's level floor ({"boxes", "remove"}: Precinct.
+## pavilion_solids), measured on the grounds' terrain, loaded here for it.
+func _pavilion_solids() -> Dictionary:
+	var terrain: Node = (load(GROUNDS_TERRAIN) as PackedScene).instantiate()
+	root.add_child(terrain)
+	Layout.terrain = terrain
+	var out: Dictionary = load(PRECINCT).pavilion_solids()
+	Layout.terrain = null
+	terrain.queue_free()
+	if out.is_empty():
+		push_error("map grounds: the Hearth Pavilion's floor could not be measured (no terrain)")
+		return {}
+	for b: Dictionary in out["boxes"]:
+		print("map grounds: %s centre %s half %s yaw %s" % [b["note"], b["center"], b["half"], b["yaw_deg"]])
+	for r: Dictionary in out["remove"]:
+		print("map grounds: remove %s %s..%s" % [r["note"], r["min"], r["max"]])
 	return out
 
 ## A box dict in the patch format (yaw in radians, Godot's: Basis(UP, yaw)).

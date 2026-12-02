@@ -69,6 +69,13 @@ var broom_item := ""
 var is_local_player := false
 var facing := 0.0
 var _airborne := false
+var _swimming := false
+## The ground under a point as the bodies stand on it (RealmSession.ground_below,
+## set when the session is made): FootPlantModifier puts the drawn feet on it.
+static var ground_probe: Callable
+## How far the model is dropped (or raised) under the feet point so its
+## planted feet stand on the ground under them (FootPlantModifier sets it).
+var plant_shift := 0.0
 var _peak_fall := 0.0
 var _air_time := 0.0
 ## Remote heroes: motion estimated from successive drawn positions.
@@ -500,6 +507,7 @@ func drive_remote(drawn: Vector3, delta: float) -> void:
 func _pose(at: Vector3, velocity: Vector3, on_floor: bool, swimming: bool, air_seconds: float, delta: float) -> void:
 	position = at
 	self.velocity = velocity
+	_swimming = swimming
 	_update_mount(velocity, delta)
 	if _cc_pace <= 0.0:
 		# frozen solid: the pose and the facing it was caught in are held
@@ -556,6 +564,12 @@ func _pose(at: Vector3, velocity: Vector3, on_floor: bool, swimming: bool, air_s
 	var motion := Vector3(velocity.x, 0.0, velocity.z)
 	anim.set_ground_motion(Vector2(motion.dot(left), motion.dot(forward)))
 
+## Whether the feet stand on the ground (FootPlantModifier plants them then):
+## on foot, not in the air, the water, on the broom, thrown or fallen.
+func feet_planted() -> bool:
+	return anim != null and not dead and not is_mounted and mount_blend <= 0.0 \
+			and not _swimming and not _airborne and (status & StatusFX.STATUS_KNOCKED) == 0
+
 ## ------------------------------------------------------------------ broom
 
 ## The mount follows `is_mounted`: the get-on and get-off clips at the edges,
@@ -592,7 +606,7 @@ func _update_mount(velocity: Vector3, delta: float) -> void:
 		broom.visible = mount_blend > 0.01
 		if broom.visible:
 			_seat_broom()
-	body.position.y = mount_blend * (0.34 + sin(_flight_time * 3.0) * 0.05)
+	body.position.y = plant_shift + mount_blend * (0.34 + sin(_flight_time * 3.0) * 0.05)
 	var speed_ratio := Vector2(velocity.x, velocity.z).length() / maxf(1.0, mounted_speed)
 	body.rotation.x = lerpf(body.rotation.x, -0.2 * speed_ratio * mount_blend, minf(1.0, delta * 5.0))
 
