@@ -224,9 +224,40 @@ pub(crate) fn idle(_: &Session) -> MoveInput {
     MoveInput::default()
 }
 
+/// Whether the player's own body is down (no health).
+fn fallen(s: &Session) -> bool {
+    s.core
+        .as_ref()
+        .is_some_and(|c| c.own_vitals()[1] > 0 && c.own_vitals()[0] == 0)
+}
+
+/// A body that fell (a curse's ring, a creature's blow) rises where it fell
+/// before it walks on: asked again every second until the server's wait is
+/// over and its health comes back.
+pub(crate) fn rise_if_fallen(s: &mut Session) -> AnyResult<()> {
+    if !fallen(s) {
+        return Ok(());
+    }
+    println!(
+        "[travel] fell on {} at {:?}; rising where it fell",
+        s.map,
+        s.pos()
+    );
+    for _ in 0..30 {
+        s.net.send_control(&ClientMsg::Respawn { here: true });
+        if run_until(s, 1.0, idle, |s| !fallen(s))? {
+            // stand a moment while the rise settles
+            run_until(s, 0.5, idle, |_| false)?;
+            return Ok(());
+        }
+    }
+    fail(format!("never rose on {}", s.map))
+}
+
 /// Walks to `to` along the map's walkable mesh until within `reach`
-/// (planar).
+/// (planar); a body that fell rises first.
 pub(crate) fn walk(s: &mut Session, to: Vec3, reach: f32, what: &str) -> AnyResult<()> {
+    rise_if_fallen(s)?;
     // A point given on the ground (y 0) stands on the terrain there.
     let mut to = to;
     let world = s.pack.world()?;
@@ -243,29 +274,40 @@ pub(crate) fn walk(s: &mut Session, to: Vec3, reach: f32, what: &str) -> AnyResu
     let last = corners.len() - 1;
     for (i, corner) in corners.into_iter().enumerate() {
         let r = if i == last { reach } else { 0.9 };
-        // A body that stops making way (a lip, a step too high) hops.
-        let mut last_pos = s.pos();
-        let mut still = 0_u32;
-        let ok = run_until(
-            s,
-            40.0,
-            |s| {
-                let p = s.pos();
-                still = if (p - last_pos).length() < 0.03 {
-                    still + 1
-                } else {
-                    0
-                };
-                last_pos = p;
-                let hop = if still > 10 { MoveInput::JUMP } else { 0 };
-                MoveInput::from_intent(0.0, 1.0, yaw_toward(p, corner), hop)
-            },
-            |s| {
-                let p = s.pos();
-                s.core.is_some() && Vec3::new(p.x - corner.x, 0.0, p.z - corner.z).length() <= r
-            },
-        )?;
-        if !ok {
+        // A body that falls on the way (a curse's ring going off under it)
+        // rises where it fell and walks on, a few times at most.
+        let mut ok = false;
+        for _ in 0..3 {
+            rise_if_fallen(s)?;
+            // A body that stops making way (a lip, a step too high) hops.
+            let mut last_pos = s.pos();
+            let mut still = 0_u32;
+            ok = run_until(
+                s,
+                40.0,
+                |s| {
+                    let p = s.pos();
+                    still = if (p - last_pos).length() < 0.03 {
+                        still + 1
+                    } else {
+                        0
+                    };
+                    last_pos = p;
+                    let hop = if still > 10 { MoveInput::JUMP } else { 0 };
+                    MoveInput::from_intent(0.0, 1.0, yaw_toward(p, corner), hop)
+                },
+                |s| {
+                    let p = s.pos();
+                    fallen(s)
+                        || (s.core.is_some()
+                            && Vec3::new(p.x - corner.x, 0.0, p.z - corner.z).length() <= r)
+                },
+            )?;
+            if !fallen(s) {
+                break;
+            }
+        }
+        if !ok || fallen(s) {
             return fail(format!(
                 "could not walk to {what}: stuck at {:?} on the way to {corner:?}",
                 s.pos()
