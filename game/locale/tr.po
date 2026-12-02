@@ -6476,3 +6476,9 @@ msgstr "Ayna durgun: yükselecek kurtarılmış bir ruh yok."
 
 msgid "The Warden sinks into his own reflection, and the well falls silent at last."
 msgstr "Bekçi kendi yansımasına gömülüyor; kuyu sonunda susuyor."
+
+msgid "N"
+msgstr "K"
+
+msgid "Markers"
+msgstr "İşaretler"
