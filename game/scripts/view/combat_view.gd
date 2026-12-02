@@ -1,6 +1,10 @@
 extends Node3D
 class_name CombatView
 
+## A creature began a telegraphed ability (a map's own look follows it: the
+## Morhal Well's Warden feeding).
+signal telegraphed(caster: int, event: Dictionary)
+
 ## Combat as the session reports it, drawn: when a cast starts the caster's
 ## hero plays the spell's clip and a bolt spell's charge gathers at its wand;
 ## on the release a bolt leaves the wand (homing on the creature the cast
@@ -612,6 +616,7 @@ func _telegraph(event: Dictionary) -> void:
 		beast.begin_ability(String(event.get("clip", "")), (float(release) - now) / hz, (float(recovery) - now) / hz)
 	_telegraphs[caster] = entry
 	_drive_telegraph(caster, entry, now)
+	telegraphed.emit(caster, event)
 
 ## The telegraph of `caster` ends: on its release tick (`landed`: the warning
 ## flashes out and the impact plays) or called off (it cools away, the clip

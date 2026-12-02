@@ -130,8 +130,10 @@ pub struct AbilityDef {
     pub recovery_ms: u32,
     pub damage_multiplier: f32,
     pub riders: Riders,
-    /// Boss patterns: only from this phase on.
+    /// Boss patterns: only from this phase on, and (when set) up to this
+    /// one.
     pub min_phase: u8,
+    pub max_phase: u8,
     /// Multi-part bosses: one strike per standing part.
     pub per_part: bool,
     /// Its name in its own list ("swing"; empty when the data names none).
@@ -446,6 +448,7 @@ fn ability(index: u16, key: String, a: &Value, pattern: bool) -> Result<AbilityD
             drain: f(&a["drain"], 0.0),
         },
         min_phase: a["min_phase"].as_u64().unwrap_or(0) as u8,
+        max_phase: a["max_phase"].as_u64().unwrap_or(0) as u8,
         per_part: a["per_part"].as_bool().unwrap_or(false),
         id: text(&a["id"]),
         then: None,

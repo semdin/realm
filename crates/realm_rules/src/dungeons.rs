@@ -238,6 +238,29 @@ pub struct Souls {
     pub boss_damage: f32,
 }
 
+/// The Morhal Well's floor under its Warden: the boss of step `boss` feeds
+/// on the souls still in their cells (a pattern `feed`: `feed_share` of its
+/// health a closed cell); once below `below` of its health the floor (gate
+/// `gate`) begins to give way - it feeds no more - and `warn_s` later the
+/// fight goes on in the mirror beneath. There the souls the party freed rise
+/// against it - below `rise_below` of its health, `rise_below_solo` for a
+/// party of up to `solo_party` - each striking `strike_share` of its health
+/// every `strike_s`. A Warden whole again (the party fell) has its floor
+/// back.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Mirror {
+    pub boss: String,
+    pub below: f32,
+    pub warn_s: f32,
+    pub gate: String,
+    pub feed_share: f32,
+    pub rise_below: f32,
+    pub rise_below_solo: f32,
+    pub solo_party: usize,
+    pub strike_s: f32,
+    pub strike_share: f32,
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub struct Step {
     pub id: String,
@@ -294,6 +317,7 @@ pub struct DungeonDef {
     pub hazards: Vec<Hazard>,
     pub steps: Vec<Step>,
     pub souls: Option<Souls>,
+    pub mirror: Option<Mirror>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -720,6 +744,21 @@ impl DungeonRules {
                             despair_cut: f(&o["despair_cut"], 0.05),
                             despair_cap: f(&o["despair_cap"], 0.5),
                             boss_damage: f(&o["boss_damage"], 0.025),
+                        }
+                    }),
+                    mirror: x["mirror"].is_object().then(|| {
+                        let o = &x["mirror"];
+                        Mirror {
+                            boss: o["boss"].as_str().unwrap_or("").to_owned(),
+                            below: f(&o["below"], 0.45),
+                            warn_s: f(&o["warn_s"], 3.0),
+                            gate: o["gate"].as_str().unwrap_or("floor").to_owned(),
+                            feed_share: f(&o["feed_share"], 0.008),
+                            rise_below: f(&o["rise_below"], 0.25),
+                            rise_below_solo: f(&o["rise_below_solo"], 0.5),
+                            solo_party: o["solo_party"].as_u64().unwrap_or(1) as usize,
+                            strike_s: f(&o["strike_s"], 2.0),
+                            strike_share: f(&o["strike_share"], 0.004),
                         }
                     }),
                 },

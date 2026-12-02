@@ -157,6 +157,8 @@ pub(super) struct Run {
     pub openers: Vec<Option<(Entity, u32)>>,
     pub souls: u16,
     pub choir: Option<super::well::ChoirState>,
+    /// The Warden's floor and the mirror under it (well.rs).
+    pub mirror: super::well::MirrorState,
 }
 
 /// The sleep chime by a sleeping guardian (Threehead).
@@ -463,6 +465,7 @@ impl Sim {
             openers: vec![None; cells],
             souls: 0,
             choir: None,
+            mirror: Default::default(),
         });
         println!(
             "[dungeon] copy {copy} of {} opened: {} at {} for {party} (level {})",
@@ -587,6 +590,7 @@ impl Sim {
                 .map(|(k, _)| k as u8)
                 .collect(),
             souls: r.souls,
+            mirror: self.mirror_view(i),
             choir: r
                 .choir
                 .as_ref()
@@ -643,11 +647,17 @@ impl Sim {
 
     /// Opens (or closes) a gate of run `i`'s copy, GATE_LEAD ticks ahead,
     /// and tells the copy's players.
-    fn set_gate(&mut self, i: usize, id: &str, open: bool) {
+    pub(super) fn set_gate(&mut self, i: usize, id: &str, open: bool) {
+        self.set_gate_at(i, id, open, self.tick + GATE_LEAD);
+    }
+
+    /// Opens (or closes) a gate of run `i`'s copy at `tick` (GATE_LEAD
+    /// ahead at least), and tells the copy's players.
+    pub(super) fn set_gate_at(&mut self, i: usize, id: &str, open: bool, tick: u32) {
         let Some(copy) = self.runs[i].as_ref().map(|r| r.copy) else {
             return;
         };
-        let tick = self.tick + GATE_LEAD;
+        let tick = tick.max(self.tick + GATE_LEAD);
         let current = self
             .gates
             .gates
@@ -782,6 +792,7 @@ impl Sim {
         self.chime_tick(i);
         self.cells_tick(i, &def);
         self.choir_tick(i);
+        self.mirror_tick(i, &def);
         self.lair_tick(i);
         self.breath_tick(i, &def);
         self.wipe_lock(i, &def);
@@ -797,8 +808,19 @@ impl Sim {
             }
             if !self.trigger_met(i, &def, s) {
                 // The last step nags, once the line before it has stood
-                // a while (not over a Choir that sings: its own lines count).
+                // a while (not over a Choir that sings nor a boss that still
+                // stands: their own lines count).
+                let boss_up = self.runs[i].as_ref().is_some_and(|r| {
+                    r.mobs.iter().any(|m| {
+                        m.boss_name.is_some()
+                            && self
+                                .world
+                                .get::<Mob>(m.entity)
+                                .is_some_and(|x| x.mode != MobMode::Dead)
+                    })
+                });
                 if matches!(step.on, Trigger::ClearedAll)
+                    && !boss_up
                     && let Some(r) = self.runs[i].as_mut()
                     && r.choir.as_ref().is_none_or(|c| c.done)
                     && tick >= r.said_at + 10 * SIM_HZ

@@ -5,11 +5,17 @@ class_name BossDress
 ## (spawn_tables.json boss_overrides `dress`), what tells it from any other
 ## lord of its kind. Read from the creature's skeleton every frame:
 ##
-##   turnkey   the Morhal Well's gaoler: a chain from each forearm trailing
-##             on the floor behind him (the right one ends in the hook he
-##             throws), a great ring of keys at his hip
+##   turnkey      the Morhal Well's gaoler: a chain from each forearm
+##                trailing on the floor behind him (the right one ends in
+##                the hook he throws), a great ring of keys at his hip
+##   well_warden  the Morhal Well's Warden: a crown of taken souls turning
+##                over his hood, a cold light along his rags' edges
 
 const IRON := Color(0.19, 0.17, 0.16)
+const SOUL := Color(0.66, 0.84, 1.0)
+const GLOW := "res://assets/vfx/tex/soft_glow_512.png"
+const RIM := preload("res://assets/shaders/pallid_rim.gdshader")
+const CROWN := 6
 
 var kind := ""
 var view: Node3D
@@ -19,6 +25,8 @@ var _chains: Array = []
 var _keys: Node3D
 var _hook: Node3D
 var _iron: StandardMaterial3D
+var _crown: Array = []
+var _t := 0.0
 
 ## Dresses `view` (a CreatureView) as `what`; nothing for an unknown dress
 ## or a body without the bones it hangs on.
@@ -40,7 +48,7 @@ static func apply(creature: Node3D, model: Node3D, what: String) -> void:
 	d._build()
 
 func _build() -> void:
-	for b in ["Body", "Chest", "UpperArm.L", "ForeArm.L", "UpperArm.R", "ForeArm.R"]:
+	for b in ["Body", "Chest", "Head", "UpperArm.L", "ForeArm.L", "UpperArm.R", "ForeArm.R"]:
 		_bones[b] = skeleton.find_bone(b)
 	_iron = StandardMaterial3D.new()
 	_iron.albedo_color = IRON
@@ -52,14 +60,21 @@ func _build() -> void:
 				_chains.append([side, ChainLine.make(self, 0.16, 64)])
 			_keys = _key_ring()
 			_hook = ChainLine.hook(self)
+		"well_warden":
+			_rim()
+			for k in CROWN:
+				_crown.append(_soul_light(k))
 	HeroAppearance.set_character_layer(self)
 
 func _process(_delta: float) -> void:
 	if skeleton == null or not is_instance_valid(skeleton) or not view.visible:
 		return
+	_t += _delta
 	match kind:
 		"turnkey":
 			_lay_turnkey()
+		"well_warden":
+			_lay_crown()
 
 func _bone(name: String) -> Vector3:
 	var i := int(_bones.get(name, -1))
@@ -162,3 +177,46 @@ func _key(length: float) -> Node3D:
 		bit.position = Vector3(0.035 - b * 0.01, -0.1 - length + 0.03 + b * 0.045, 0)
 		key.add_child(bit)
 	return key
+
+## A cold light along the body's edges (an overlay on every mesh of it).
+func _rim() -> void:
+	var m := ShaderMaterial.new()
+	m.shader = RIM
+	m.set_shader_parameter("tint", SOUL)
+	for found in view.find_children("*", "MeshInstance3D", true, false):
+		var mi := found as MeshInstance3D
+		if mi.get_parent() == self or mi.is_ancestor_of(self):
+			continue
+		mi.material_overlay = m
+
+## One taken soul of his crown: a soft pale light with a bright core.
+func _soul_light(k: int) -> Node3D:
+	var node := Node3D.new()
+	node.name = "Soul%d" % k
+	node.top_level = true
+	add_child(node)
+	var glow := Sprite3D.new()
+	glow.texture = load(GLOW)
+	glow.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	glow.shaded = false
+	glow.modulate = Color(SOUL.r, SOUL.g, SOUL.b, 0.55)
+	glow.pixel_size = 0.0022
+	glow.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	node.add_child(glow)
+	var core := Sprite3D.new()
+	core.texture = glow.texture
+	core.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	core.shaded = false
+	core.modulate = Color(0.92, 0.97, 1.0, 0.9)
+	core.pixel_size = 0.0006
+	core.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	node.add_child(core)
+	return node
+
+func _lay_crown() -> void:
+	var size := skeleton.global_transform.basis.get_scale().y
+	var head := _bone("Head") + Vector3.UP * 0.75 * size
+	for k in _crown.size():
+		var a := _t * 0.7 + TAU * float(k) / float(_crown.size())
+		var bob := sin(_t * 1.9 + k * 1.3) * 0.12 * size
+		(_crown[k] as Node3D).global_position = head + Vector3(cos(a), 0.0, sin(a)) * 0.62 * size + Vector3.UP * bob

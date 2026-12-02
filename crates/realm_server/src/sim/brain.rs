@@ -1991,6 +1991,10 @@ impl Sim {
         } else {
             "boss_area"
         };
+        // the Morhal Well's Warden feeds on the souls still in their cells
+        if ability.id == "feed" {
+            self.feed(mob);
+        }
         let damage = power * ability.damage_multiplier;
         let mut victims: Vec<Entity> = Vec::new();
         for c in cells_around(attack.center, 1) {
@@ -2218,6 +2222,7 @@ fn choose(
                 && !ab.chain_only
                 && ab.weight > 0.0
                 && ab.min_phase <= phase
+                && (ab.max_phase == 0 || phase <= ab.max_phase)
                 && (dist <= reach || sight)
                 && mob.thrown_ready(i) <= tick)
                 .then_some((i, ab.weight))

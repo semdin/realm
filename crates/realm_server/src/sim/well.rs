@@ -26,7 +26,7 @@
 
 use bevy_ecs::prelude::*;
 use realm_proto::control::ServerMsg;
-use realm_rules::dungeons::{Choir, DungeonDef, SpawnEntry};
+use realm_rules::dungeons::{Choir, DungeonDef, Mirror, SpawnEntry};
 use realm_sim::lifts::Ride;
 use realm_sim::{SIM_HZ, Vec3};
 
@@ -50,6 +50,15 @@ const CHAIN_PULL: f32 = 7.5;
 
 /// How long a veil from the Gaze lasts.
 const VEIL_TICKS: u32 = 5 * SIM_HZ;
+
+/// The Warden's floor in a run: when it gives way (0: it stands), when the
+/// souls rose against him (0: not yet) and their next strike.
+#[derive(Clone, Copy, Default)]
+pub(super) struct MirrorState {
+    pub open_tick: u32,
+    pub rise_tick: u32,
+    pub next_strike: u32,
+}
 
 /// The Choir of a run.
 pub(super) struct ChoirState {
@@ -740,5 +749,181 @@ impl Sim {
                 m.entity = raised;
             }
         }
+    }
+}
+
+impl Sim {
+    // ------------------------------------------------------------- mirror
+
+    /// Run `i`'s Warden (the creature of the mirror's step) and its step.
+    fn warden_of(&self, i: usize, m: &Mirror) -> Option<Entity> {
+        let rules = self.rules();
+        let r = self.runs[i].as_ref()?;
+        let def = rules.dungeons.dungeons.get(&r.dungeon)?;
+        let step = def.steps.iter().position(|s| s.id == m.boss)?;
+        r.mobs.iter().find(|x| x.step == step).map(|x| x.entity)
+    }
+
+    /// The Warden feeds (a pattern `feed` landing): health back for every
+    /// soul still in its cell, while his floor stands.
+    pub(super) fn feed(&mut self, mob: Entity) {
+        let rules = self.rules();
+        let Some(pos) = self.world.get::<Mob>(mob).map(|m| m.pos) else {
+            return;
+        };
+        let copy = self.copy_of(pos);
+        let Some(i) = self.run_index(copy) else {
+            return;
+        };
+        let Some(r) = self.runs[i].as_ref() else {
+            return;
+        };
+        let Some(m) = rules
+            .dungeons
+            .dungeons
+            .get(&r.dungeon)
+            .and_then(|d| d.mirror.as_ref())
+        else {
+            return;
+        };
+        // once his floor begins to give way he feeds no more
+        if r.mirror.open_tick != 0 {
+            return;
+        }
+        let closed = r.cells.iter().filter(|open| !**open).count();
+        if closed == 0 {
+            return;
+        }
+        if let Some(mut w) = self.world.get_mut::<Mob>(mob) {
+            let heal = w.max_hp * m.feed_share * closed as f32;
+            w.hp = (w.hp + heal).min(w.max_hp);
+            println!("[well] copy {copy}: the Warden feeds on {closed} souls (+{heal:.0} hp)");
+        }
+    }
+
+    /// Run `i`'s Warden: his floor gives way under him once he is low, the
+    /// souls freed rise in the mirror and strike him; whole again (the party
+    /// fell) he has his floor back.
+    pub(super) fn mirror_tick(&mut self, i: usize, def: &DungeonDef) {
+        let Some(m) = def.mirror.as_ref() else {
+            return;
+        };
+        let Some(warden) = self.warden_of(i, m) else {
+            return;
+        };
+        let tick = self.tick;
+        let Some((copy, party, souls, state)) = self.runs[i]
+            .as_ref()
+            .map(|r| (r.copy, r.roster.len(), r.souls, r.mirror))
+        else {
+            return;
+        };
+        let Some((share, alive, fighting, max_hp, home)) = self.world.get::<Mob>(warden).map(|w| {
+            (
+                w.hp / w.max_hp.max(1.0),
+                w.mode != MobMode::Dead,
+                matches!(w.mode, MobMode::Chase(_)),
+                w.max_hp,
+                w.home,
+            )
+        }) else {
+            return;
+        };
+        if !alive {
+            return;
+        }
+        let living: Vec<(Entity, Vec3)> = self
+            .in_copy(copy)
+            .into_iter()
+            .filter_map(|(e, _)| {
+                let p = self.world.get::<Player>(e)?;
+                (p.dead_until == 0).then_some((e, p.body.pos))
+            })
+            .collect();
+        // Whole again: his floor back over the mirror, once no one living
+        // stands under it, and he back over the pool.
+        if state.open_tick != 0 && !fighting && share >= 0.999 {
+            if living.iter().any(|(_, p)| p.y < home.y - 1.5) {
+                return;
+            }
+            self.set_gate(i, &m.gate, false);
+            if let Some(mut w) = self.world.get_mut::<Mob>(warden) {
+                w.pos = w.home;
+            }
+            if let Some(r) = self.runs[i].as_mut() {
+                r.mirror = MirrorState::default();
+            }
+            println!("[well] copy {copy}: the Warden is whole; his floor is back");
+            return;
+        }
+        if state.open_tick == 0 {
+            if share < m.below && fighting {
+                let at = tick + (m.warn_s * SIM_HZ as f32) as u32;
+                self.set_gate_at(i, &m.gate, true, at);
+                if let Some(r) = self.runs[i].as_mut() {
+                    r.mirror.open_tick = at.max(tick + super::dungeon::GATE_LEAD);
+                }
+                self.say(
+                    i,
+                    "The Warden shrieks and the floor of the well cracks open under you!",
+                );
+                println!("[well] copy {copy}: the Warden's floor gives way at tick {at}");
+            }
+            return;
+        }
+        if tick < state.open_tick {
+            return;
+        }
+        if state.rise_tick == 0 {
+            let below = if party <= m.solo_party {
+                m.rise_below_solo
+            } else {
+                m.rise_below
+            };
+            if share < below {
+                let every = ((m.strike_s * SIM_HZ as f32) as u32).max(1);
+                if let Some(r) = self.runs[i].as_mut() {
+                    r.mirror.rise_tick = tick;
+                    r.mirror.next_strike = tick + every;
+                }
+                self.say(
+                    i,
+                    if souls > 0 {
+                        "The souls you freed rise out of the mirror against the Warden!"
+                    } else {
+                        "The mirror lies still: no soul you freed is here to rise."
+                    },
+                );
+                println!("[well] copy {copy}: {souls} souls rise against the Warden");
+            }
+            return;
+        }
+        if souls == 0 || tick < state.next_strike {
+            return;
+        }
+        let every = ((m.strike_s * SIM_HZ as f32) as u32).max(1);
+        if let Some(r) = self.runs[i].as_mut() {
+            r.mirror.next_strike += every;
+        }
+        let Some(&(credit, _)) = living.first() else {
+            return;
+        };
+        self.dot_mob(credit, warden, max_hp * m.strike_share * f32::from(souls));
+    }
+
+    /// The Warden's floor and the mirror as the copy's players see it.
+    pub(super) fn mirror_view(&self, i: usize) -> Option<realm_proto::control::MirrorView> {
+        let rules = self.rules();
+        let r = self.runs[i].as_ref()?;
+        let m = rules.dungeons.dungeons.get(&r.dungeon)?.mirror.as_ref()?;
+        let warden = self.warden_of(i, m)?;
+        Some(realm_proto::control::MirrorView {
+            warden: self.net_id_of(warden),
+            open_tick: r.mirror.open_tick,
+            warn_ticks: (m.warn_s * SIM_HZ as f32) as u32,
+            rise_tick: r.mirror.rise_tick,
+            strike_ms: (m.strike_s * 1000.0) as u32,
+            souls: r.souls,
+        })
     }
 }

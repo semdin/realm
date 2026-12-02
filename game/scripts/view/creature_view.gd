@@ -404,6 +404,10 @@ func apply_info(info: Dictionary) -> void:
 		head_height = maxf(0.0, float(data["label_y"]) * size - 0.45)
 	if data.has("walk_speed"):
 		view["walk_speed"] = float(data["walk_speed"])
+	# floating over its ground (the Well Warden over his pool)
+	if data.has("hover"):
+		_model_rest.y = float(view.get("offset_y", 0.0)) + float(view.get("hover_height", 0.0)) + float(data["hover"])
+		model.position.y = _model_rest.y
 	# its own dressing over the species' boss body (the Turnkey's chains)
 	if data.has("dress") and get_node_or_null("BossDress") == null:
 		BossDress.apply(self, model, String(data["dress"]))

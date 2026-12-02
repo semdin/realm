@@ -1981,6 +1981,19 @@
         "despair_cap": 0.5,
         "boss_damage": 0.025
       },
+      "_mirror": "The Warden's floor (well_layout.gd: gate `floor` over the mirror 4 m below): the Warden of step `boss` feeds on the souls still in their cells (his pattern `feed`, feed_share of his health a closed cell); below `below` of his health the floor gives way warn_s later and the fight goes on in the mirror, where he feeds no more and the souls freed rise against him (below rise_below, rise_below_solo for a party of up to solo_party), each striking strike_share of his health every strike_s. Whole again (the party fell) he has his floor back.",
+      "mirror": {
+        "boss": "warden",
+        "below": 0.45,
+        "warn_s": 3.0,
+        "gate": "floor",
+        "feed_share": 0.008,
+        "rise_below": 0.25,
+        "rise_below_solo": 0.5,
+        "solo_party": 1,
+        "strike_s": 2.0,
+        "strike_share": 0.004
+      },
       "steps": [
         {
           "id": "descent",
@@ -2086,15 +2099,39 @@
           }
         },
         {
+          "id": "choir_down",
+          "on": "cleared:choir"
+        },
+        {
+          "id": "warden",
+          "on": "below:2246",
+          "_warden": "The Well Warden over the black pool at the bottom: he never leaves it, feeds on the souls still in their cells (`mirror`), and his floor gives way into the mirror under it.",
+          "message": "The black pool stirs. The Well Warden rises over it.",
+          "spawn": [
+            {
+              "mob": "pallid",
+              "role": "boss",
+              "at": [
+                0.0,
+                2240.5,
+                0.0
+              ],
+              "lvl": 1,
+              "boss_key": "well_warden",
+              "template": "boss_well_warden"
+            }
+          ]
+        },
+        {
           "id": "done",
           "on": "cleared:all",
           "complete": true,
-          "message": "The well falls silent. Something waits at the bottom.",
+          "message": "The Warden sinks into his own reflection, and the well falls silent at last.",
           "chest": {
             "table": "dungeon_morhal_well",
             "at": [
               0.0,
-              2240.5,
+              2236.5,
               -12.0
             ]
           }

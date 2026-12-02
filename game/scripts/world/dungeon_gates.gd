@@ -40,6 +40,9 @@ func closed_ids() -> Array:
 func sync(gates: Array, delta: float) -> void:
 	for gate: Dictionary in gates:
 		var id := String(gate.get("id", ""))
+		# a floor that gives way is the map's own to draw (the Morhal Well)
+		if id.begins_with("floor"):
+			continue
 		if not _gates.has(id):
 			var open := bool(gate.get("open", false))
 			_gates[id] = {"node": _build(id, gate.get("size", Vector3(4, 4, 0.4))), "size": gate.get("size", Vector3(4, 4, 0.4)),

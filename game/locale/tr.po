@@ -6393,9 +6393,6 @@ msgstr "Morhal Kuyusu"
 msgid "Cold air rises out of the shaft. Far below, something is singing."
 msgstr "Kuyudan soğuk bir hava yükseliyor. Çok aşağıda bir şey şarkı söylüyor."
 
-msgid "The well falls silent. Something waits at the bottom."
-msgstr "Kuyu susuyor. Dipte bir şey bekliyor."
-
 msgid "Marked"
 msgstr "İşaretli"
 
@@ -6461,3 +6458,21 @@ msgstr "Anahtarcı'nın Anahtarı"
 
 msgid "A heavy iron key off the Turnkey's ring, cold as well water. The sealed barrow over the Morhal Well opens to it on the harder descents."
 msgstr "Anahtarcı'nın halkasından düşmüş ağır bir demir anahtar, kuyu suyu kadar soğuk. Morhal Kuyusu'nun üstündeki mühürlü höyük, daha zorlu inişlerde bu anahtarla açılır."
+
+msgid "The Well Warden"
+msgstr "Kuyu Bekçisi"
+
+msgid "The black pool stirs. The Well Warden rises over it."
+msgstr "Kara havuz kıpırdıyor. Kuyu Bekçisi üstünde yükseliyor."
+
+msgid "The Warden shrieks and the floor of the well cracks open under you!"
+msgstr "Bekçi çığlık atıyor; kuyunun zemini ayağının altında çatlıyor!"
+
+msgid "The souls you freed rise out of the mirror against the Warden!"
+msgstr "Kurtardığın ruhlar aynadan yükselip Bekçi'ye saldırıyor!"
+
+msgid "The mirror lies still: no soul you freed is here to rise."
+msgstr "Ayna durgun: yükselecek kurtarılmış bir ruh yok."
+
+msgid "The Warden sinks into his own reflection, and the well falls silent at last."
+msgstr "Bekçi kendi yansımasına gömülüyor; kuyu sonunda susuyor."

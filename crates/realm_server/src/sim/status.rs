@@ -400,7 +400,7 @@ impl Sim {
 
     /// One burn or bleed tick: the creature's arcane resistance, no critical
     /// hit, no procs, protection still counts.
-    fn dot_mob(&mut self, source: Entity, victim: Entity, raw: f32) {
+    pub(super) fn dot_mob(&mut self, source: Entity, victim: Entity, raw: f32) {
         let rules = self.rules();
         let Some(mob) = self
             .world

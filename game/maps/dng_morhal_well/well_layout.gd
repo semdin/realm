@@ -14,7 +14,10 @@ extends RefCounted
 ##
 ##   barrow chamber   z 21 .. 39 on ring 0 (y TOP)    the way in and out
 ##   ring 0 .. 4      galleries r 13 .. 21, y TOP - 12 i
-##   ring 5           the floor of the well (y TOP - 60), the boss's pool
+##   ring 5           the floor of the well (y TOP - 60), the Warden's pool:
+##                    a gate (`floor`) that gives way under him
+##   mirror           the still black water MIRROR_DROP under it, where the
+##                    fight with the Warden ends
 ##   ramp i           ring i -> ring i + 1, along the wall (r 17.5 .. 21),
 ##                    descending with the angle over RAMP_SPAN degrees
 ##   drops            outer half of the gallery broken away: a fall to the
@@ -58,6 +61,8 @@ const DROPS := [[1, 247.5, 2], [2, 292.5, 2], [3, 67.5, 2]]
 ## the server (center = at(CAGE_R, angle), yaw = angle, the counterweight's
 ## hook at hook_point).
 const CAGES := [[90.0, 1, 2], [270.0, 3, 4]]
+## The mirror under the well's floor, this far below it.
+const MIRROR_DROP := 4.0
 const CAGE_R := 11.65
 const CAGE_HALF := 1.3
 ## The barrow chamber the way in opens from.
@@ -71,6 +76,9 @@ static func ring_y(i: int) -> float:
 
 static func bottom_y() -> float:
 	return ring_y(GALLERIES)
+
+static func mirror_y() -> float:
+	return bottom_y() - MIRROR_DROP
 
 static func at(r: float, degrees: float, y: float) -> Vector3:
 	var a := deg_to_rad(degrees)
@@ -95,7 +103,7 @@ static func solids() -> Array:
 	var out: Array = []
 	var step := 360.0 / SEGMENTS
 	var wall_r := R_WALL + WALL_T * 0.5
-	var wall_lo := bottom_y() - 2.0
+	var wall_lo := mirror_y() - 2.0
 	var wall_hi := TOP + WALL_OVER
 	# The shaft wall: full height, but for the doorway onto ring 0.
 	for k in SEGMENTS:
@@ -136,11 +144,14 @@ static func solids() -> Array:
 			if k % 4 == 2 and not in_ramp and not dropped and not under:
 				out.append(radial(19.3, a, y + 1.6, Vector3(1.2, 3.2, 1.2), "pillar"))
 		out.append_array(ramp(i))
-	# The floor of the well: a disc of crossed boards, every corner in the
+	# The floor of the well: one gate (it gives way under the Warden), and
+	# under it the mirror, a disc of crossed boards, every corner in the
 	# wall.
 	var by := bottom_y()
+	out.append({"kind": "gate:floor", "xform": Transform3D(Basis(), Vector3(0.0, by - 0.5, 0.0)),
+		"size": Vector3(2.0 * R_WALL, 1.0, 2.0 * R_WALL)})
 	for k in SEGMENTS / 2:
-		out.append(radial(0.0, _seg_angle(k), by - 0.5, Vector3(_tangent(R_WALL), 1.0, 2.0 * R_WALL), "floor"))
+		out.append(radial(0.0, _seg_angle(k), mirror_y() - 0.5, Vector3(_tangent(R_WALL), 1.0, 2.0 * R_WALL), "floor"))
 	out.append_array(chamber())
 	return out
 
@@ -200,4 +211,4 @@ static func exit_point() -> Vector3:
 	return Vector3(0.0, TOP + 0.5, 36.5)
 
 static func reward_exit_point() -> Vector3:
-	return Vector3(0.0, bottom_y() + 0.5, -16.0)
+	return Vector3(0.0, mirror_y() + 0.5, -16.0)

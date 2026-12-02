@@ -250,6 +250,7 @@ static func build() -> Dictionary:
 	_columns(pieces)
 	_vault(pieces)
 	_bottom(pieces)
+	_sump(pieces)
 	return {"pieces": pieces, "balusters": balusters}
 
 static func _add(pieces: Array, key: String, piece: Piece) -> void:
@@ -654,13 +655,26 @@ static func _vault(pieces: Array) -> void:
 		_add(pieces, "trim", rib)
 
 ## The well's floor: slabs round the pool, a dark stone band at its edge.
+## Its own pieces (`bottom_*`): it gives way under the Warden (well_mirror.gd).
 static func _bottom(pieces: Array) -> void:
 	var y := Layout.bottom_y()
 	for q in 8:
 		var a0 := q * 45.0
 		var ring := Piece.new(at(14.0, a0 + 22.5, y))
 		_ring_flat(ring, a0, a0 + 45.0, 8.3, Layout.R_WALL, y + 0.002, true)
-		_add(pieces, "floor", ring)
+		_add(pieces, "bottom_floor", ring)
 		var band := Piece.new(at(7.9, a0 + 22.5, y))
 		_ring_flat(band, a0, a0 + 45.0, 7.5, 8.3, y + 0.004, true)
-		_add(pieces, "dark", band)
+		_add(pieces, "bottom_dark", band)
+
+## The shaft wall below the floor, down past the mirror under it.
+static func _sump(pieces: Array) -> void:
+	var y0 := Layout.mirror_y() - 0.8
+	var y1 := Layout.bottom_y() + 0.1
+	var R := Layout.R_WALL
+	var seg := 360.0 / Layout.SEGMENTS
+	for k in Layout.SEGMENTS:
+		var a := k * seg
+		var wall := Piece.new(at(R, a, (y0 + y1) * 0.5))
+		sweep(wall, [Vector2(R, y0), Vector2(R, y1)], a - seg * 0.5, a + seg * 0.5, true)
+		_add(pieces, "wall", wall)

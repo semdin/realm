@@ -20,6 +20,7 @@ const Machinery := preload("res://maps/dng_morhal_well/well_machinery.gd")
 const Dressing := preload("res://maps/dng_morhal_well/well_dressing.gd")
 const Barrow := preload("res://maps/grounds/grounds_barrow.gd")
 const Souls := preload("res://maps/dng_morhal_well/well_souls.gd")
+const Mirror := preload("res://maps/dng_morhal_well/well_mirror.gd")
 const COLD := Color(0.62, 0.8, 1.0)
 const WARM := Color(1.0, 0.64, 0.34)
 
@@ -33,6 +34,9 @@ var machinery: Node3D
 ## dungeon's cell index), and their souls and the Choir on the client.
 var soul_cells: Array = []
 var souls_view: Node3D
+## The well's floor (it gives way under the Warden) and the mirror under it.
+var bottom: Node3D
+var mirror: Node3D
 
 func _materials() -> void:
 	# The shaft: great weathered blocks gone dark with damp, seep stains down
@@ -195,9 +199,16 @@ func _chamber() -> void:
 func _architecture() -> void:
 	var built := Arch.build()
 	var mats := {"wall": _wall_mat, "trim": _trim, "trim2": _trim2, "floor": _floor_mat, "dark": _dark}
+	bottom = Node3D.new()
+	bottom.name = "Bottom"
+	add_child(bottom)
 	for p: Dictionary in built["pieces"]:
 		var key := String(p["key"])
 		var parent := structure if key in ["wall", "floor", "dark"] else trim
+		if key.begins_with("bottom_"):
+			# the floor that gives way under the Warden
+			key = key.trim_prefix("bottom_")
+			parent = bottom
 		_batch(parent, key.capitalize(), mats[key], Transform3D(Basis(), p["origin"]), p["arrays"])
 	# the balusters, one multimesh per gallery (culled with it)
 	var mesh := Arch.baluster_mesh(_trim)
@@ -282,6 +293,20 @@ func _dress() -> void:
 		_brazier(Layout.at(11.0, a, by), COLD, 1.6, 13.0)
 	# Cells, chains, cages, rags, roots, webs, bones, mist, dust, the pool.
 	Dressing.dress(self)
+	_gather_bottom()
+
+## What stands on the well's floor away from the wall (the pool, its candles,
+## the braziers, the ground mist, bones) goes with the floor when it gives
+## way: under `bottom`.
+func _gather_bottom() -> void:
+	var by := Layout.bottom_y()
+	for child in dressing.get_children():
+		var n := child as Node3D
+		if n == null or n is MultiMeshInstance3D:
+			continue
+		var p := n.position
+		if p.y > by - 1.0 and p.y < by + 3.5 and Vector2(p.x, p.z).length() < 19.0:
+			n.reparent(bottom)
 
 ## A torch in an iron sconce on the pilaster at `deg`, `y`.
 func _sconce(deg: float, y: float, color: Color) -> void:
@@ -334,11 +359,17 @@ func setup(session: Node, main: Node) -> void:
 		souls_view.name = "Souls"
 		add_child(souls_view)
 		souls_view.setup(session, main, self)
+		mirror = Mirror.new()
+		mirror.name = "Mirror"
+		add_child(mirror)
+		mirror.setup(session, main, self)
 
 ## The run's view (MapDungeon, every "state"): the cells, the Choir.
 func on_run_state(v: Dictionary) -> void:
 	if souls_view != null:
 		souls_view.on_run_state(v)
+	if mirror != null:
+		mirror.on_run_state(v)
 
 ## Every way out as its pool of light, on the floor it stands on (the base
 ## puts them all on floor_y; this map has floors at six heights).

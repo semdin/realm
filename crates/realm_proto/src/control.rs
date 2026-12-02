@@ -486,6 +486,19 @@ pub struct ChoirView {
     pub held: bool,
 }
 
+/// The Morhal Well's floor under its Warden: when it gives way (server tick;
+/// 0: it stands), when the souls freed rose against him (0: not yet), how
+/// often they strike (ms) and how many there are.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct MirrorView {
+    pub warden: u32,
+    pub open_tick: u32,
+    pub warn_ticks: u32,
+    pub rise_tick: u32,
+    pub strike_ms: u32,
+    pub souls: u16,
+}
+
 /// A dungeon run as the players in it see it.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct RunView {
@@ -527,6 +540,8 @@ pub struct RunView {
     pub souls: u16,
     /// The Choir, while it sings.
     pub choir: Option<ChoirView>,
+    /// The Warden's floor and the mirror under it, once he stands.
+    pub mirror: Option<MirrorView>,
 }
 
 /// The dungeon gate, the ready check and a run.
