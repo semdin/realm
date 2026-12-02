@@ -151,6 +151,12 @@ pub(super) struct Run {
     pub cocoons: Vec<(Entity, Entity, u32, f32)>,
     /// When a step last spoke (its line stands a while before any nag).
     pub said_at: u32,
+    /// The soul cells opened, who stands at each (and since), the souls
+    /// freed (the Spark), the Choir (well.rs).
+    pub cells: Vec<bool>,
+    pub openers: Vec<Option<(Entity, u32)>>,
+    pub souls: u16,
+    pub choir: Option<super::well::ChoirState>,
 }
 
 /// The sleep chime by a sleeping guardian (Threehead).
@@ -219,7 +225,7 @@ impl Sim {
         if self.instanced { copy_at(pos.x) } else { 0 }
     }
 
-    fn run_index(&self, copy: u8) -> Option<usize> {
+    pub(super) fn run_index(&self, copy: u8) -> Option<usize> {
         let i = usize::from(copy).checked_sub(1)?;
         self.runs.get(i).and_then(Option::as_ref).map(|_| i)
     }
@@ -396,7 +402,19 @@ impl Sim {
                 let forces = rules.dungeons.roles.get(&e.role).map_or(0, |r| r.forces);
                 forces_total += forces * rules.dungeons.group_count(e, difficulty, party);
             }
+            // the Choir's singers and their guards
+            if let Some(c) = &step.choir {
+                let spots = if party <= c.solo_party {
+                    c.spots_solo.len()
+                } else {
+                    c.spots_group.len()
+                } as u32;
+                let singer = rules.dungeons.roles.get(&c.role).map_or(0, |r| r.forces);
+                let guard = rules.dungeons.roles.get("trash").map_or(0, |r| r.forces);
+                forces_total += spots * (singer + if c.guard.is_empty() { 0 } else { guard });
+            }
         }
+        let cells = def.souls.as_ref().map_or(0, |s| s.cells.len());
         self.gates.reset(copy);
         let tick = self.tick;
         self.runs[i] = Some(Run {
@@ -441,6 +459,10 @@ impl Sim {
             breath_next: vec![0; def.hazards.len()],
             cocoons: Vec::new(),
             said_at: 0,
+            cells: vec![false; cells],
+            openers: vec![None; cells],
+            souls: 0,
+            choir: None,
         });
         println!(
             "[dungeon] copy {copy} of {} opened: {} at {} for {party} (level {})",
@@ -557,6 +579,28 @@ impl Sim {
                 .filter(|h| !h.done)
                 .map(|h| h.view.clone())
                 .collect(),
+            cells: r
+                .cells
+                .iter()
+                .enumerate()
+                .filter(|(_, open)| **open)
+                .map(|(k, _)| k as u8)
+                .collect(),
+            souls: r.souls,
+            choir: r
+                .choir
+                .as_ref()
+                .filter(|c| !c.done)
+                .map(|c| realm_proto::control::ChoirView {
+                    singers: c
+                        .singers
+                        .iter()
+                        .filter_map(|&k| r.mobs.get(k))
+                        .map(|m| self.net_id_of(m.entity))
+                        .collect(),
+                    window_end: c.window_end.unwrap_or(0),
+                    held: c.held,
+                }),
             chime: r.chime.as_ref().map(|c| realm_proto::control::ChimeView {
                 at: [c.at.x, c.at.y, c.at.z],
                 radius: CHIME_RADIUS,
@@ -587,7 +631,7 @@ impl Sim {
         }
     }
 
-    fn say(&mut self, i: usize, message: &str) {
+    pub(super) fn say(&mut self, i: usize, message: &str) {
         let tick = self.tick;
         if let Some(r) = self.runs[i].as_mut()
             && !message.is_empty()
@@ -736,6 +780,8 @@ impl Sim {
         self.credit_forces(i);
         self.curse_tick(i);
         self.chime_tick(i);
+        self.cells_tick(i, &def);
+        self.choir_tick(i);
         self.lair_tick(i);
         self.breath_tick(i, &def);
         self.wipe_lock(i, &def);
@@ -751,9 +797,10 @@ impl Sim {
             }
             if !self.trigger_met(i, &def, s) {
                 // The last step nags, once the line before it has stood
-                // a while.
+                // a while (not over a Choir that sings: its own lines count).
                 if matches!(step.on, Trigger::ClearedAll)
                     && let Some(r) = self.runs[i].as_mut()
+                    && r.choir.as_ref().is_none_or(|c| c.done)
                     && tick >= r.said_at + 10 * SIM_HZ
                 {
                     r.message =
@@ -850,6 +897,14 @@ impl Sim {
                         .is_some_and(|p| p.dead_until == 0 && p.body.pos.z - offset.z < *z)
                 })
             }
+            Trigger::Below(y) => {
+                let offset = offset_of(r.copy);
+                self.in_copy(r.copy).iter().any(|(e, _)| {
+                    self.world
+                        .get::<Player>(*e)
+                        .is_some_and(|p| p.dead_until == 0 && p.body.pos.y - offset.y < *y)
+                })
+            }
         }
     }
 
@@ -885,6 +940,9 @@ impl Sim {
         }
         if let Some(c) = &step.cocoon {
             self.wrap_in_cocoon(i, s, c);
+        }
+        if let Some(c) = &step.choir {
+            self.start_choir(i, s, c);
         }
         self.say(i, &step.message);
         if step.complete {
@@ -1050,7 +1108,7 @@ impl Sim {
     }
 
     /// The step's creatures, at the run's level, around their points.
-    fn spawn_step(&mut self, i: usize, s: usize, entries: &[SpawnEntry]) {
+    pub(super) fn spawn_step(&mut self, i: usize, s: usize, entries: &[SpawnEntry]) {
         let rules = self.rules();
         let Some((copy, difficulty, ref_level, party)) = self.runs[i]
             .as_ref()
@@ -1267,7 +1325,7 @@ impl Sim {
     }
 
     #[allow(clippy::too_many_arguments)]
-    fn spawn_run_mob(
+    pub(super) fn spawn_run_mob(
         &mut self,
         pack: usize,
         species: usize,
@@ -2220,8 +2278,13 @@ impl Sim {
             } else if self.runs[i].as_ref().is_some_and(|r| tick >= r.chill_next) {
                 let ticks = (a.num("chill", "despair_s", 6.0) * SIM_HZ as f32) as u32;
                 for e in &living {
+                    let share = self
+                        .world
+                        .get::<Player>(*e)
+                        .map_or(1.0, |p| self.despair_share(p.body.pos));
                     if let Some(mut p) = self.world.get_mut::<Player>(*e) {
-                        p.afflictions.despair_until = p.afflictions.despair_until.max(tick + ticks);
+                        let lasts = (ticks as f32 * share) as u32;
+                        p.afflictions.despair_until = p.afflictions.despair_until.max(tick + lasts);
                     }
                 }
                 if let Some(r) = self.runs[i].as_mut() {

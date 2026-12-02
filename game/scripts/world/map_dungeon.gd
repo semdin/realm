@@ -132,6 +132,8 @@ func on_event(event: Dictionary) -> void:
 			game.hud.invites.clear_dungeon()
 		"state":
 			run_view.on_state(view)
+			if game.map_view != null and game.map_view.has_method("on_run_state"):
+				game.map_view.on_run_state(view)
 			hazards.sync(view.get("hazards", []))
 			chime.sync(view.get("chime"))
 			var message := String(view.get("message", ""))

@@ -1904,6 +1904,78 @@
       "level_max": 100,
       "par_s": 1500,
       "key": "",
+      "_souls": "The cells where the Pallids keep what they took (well_architecture.gd cells, the spot in front of each grate on its floor). A player who stands at a closed one open_s opens it; its soul follows them follow_s (max_follow at once): it takes a Pallid's kiss for them, veils them once from the Gaze, rides a cage as a second rider. Every soul freed feeds the party's Spark: despair shorter by despair_cut a soul (to despair_cap), blows on the run's bosses harder by boss_damage a soul.",
+      "souls": {
+        "cells": [
+          [
+            16.71,
+            2300.0,
+            11.17
+          ],
+          [
+            -19.71,
+            2300.0,
+            3.92
+          ],
+          [
+            16.71,
+            2288.0,
+            11.17
+          ],
+          [
+            -19.71,
+            2288.0,
+            3.92
+          ],
+          [
+            19.71,
+            2276.0,
+            -3.92
+          ],
+          [
+            -16.71,
+            2276.0,
+            -11.17
+          ],
+          [
+            16.71,
+            2264.0,
+            11.17
+          ],
+          [
+            -11.17,
+            2264.0,
+            16.71
+          ],
+          [
+            19.71,
+            2252.0,
+            -3.92
+          ],
+          [
+            -16.71,
+            2252.0,
+            -11.17
+          ],
+          [
+            16.71,
+            2240.0,
+            11.17
+          ],
+          [
+            -19.71,
+            2240.0,
+            3.92
+          ]
+        ],
+        "open_s": 3.0,
+        "reach": 1.8,
+        "follow_s": 180.0,
+        "max_follow": 3,
+        "despair_cut": 0.05,
+        "despair_cap": 0.5,
+        "boss_damage": 0.025
+      },
       "steps": [
         {
           "id": "descent",
@@ -1927,13 +1999,62 @@
               "count": 3,
               "spread": 3.0,
               "at": [
-                12.02,
-                2264.5,
-                12.02
+                -13.42,
+                2252.5,
+                -7.75
               ],
               "assist": 8.0
             }
           ]
+        },
+        {
+          "id": "choir",
+          "on": "below:2284",
+          "_choir": "Three singers rooted on different rings (a guard by each). The first to fall opens the window: the rest must fall within window_s alone, down to window_full_s for a full party, or the living raise the fallen; a soul following anyone in the copy holds one voice once (hold_s more). Alone (solo_party) they stand on rings 2 and 3 beside the fall between them (ring 2's broken gallery at 292.5 deg); a party finds them on rings 2, 3 and 4.",
+          "message": "Three voices rise from the rings below: the Choir. Silence them together, or they will raise each other.",
+          "choir": {
+            "mob": "pallid",
+            "role": "elite",
+            "guard": "pallid",
+            "window_s": 40.0,
+            "window_full_s": 10.0,
+            "hold_s": 15.0,
+            "solo_party": 1,
+            "spots_solo": [
+              [
+                -15.26,
+                2276.5,
+                2.69
+              ],
+              [
+                -13.69,
+                2264.5,
+                7.28
+              ],
+              [
+                -10.37,
+                2264.5,
+                11.52
+              ]
+            ],
+            "spots_group": [
+              [
+                -15.26,
+                2276.5,
+                2.69
+              ],
+              [
+                10.96,
+                2264.5,
+                10.96
+              ],
+              [
+                -7.75,
+                2252.5,
+                13.42
+              ]
+            ]
+          }
         },
         {
           "id": "done",

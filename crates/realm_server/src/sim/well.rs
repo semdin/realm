@@ -13,14 +13,25 @@
 //! player it lights with nothing solid between is Marked: the run's creatures
 //! near come for them and a chain of light jerks them out of their cover,
 //! toward the shaft.
+//!
+//! The souls the Pallids keep (dungeons.json `souls`): a cell opens to a
+//! player who stands at it a moment; its soul follows them a while. A
+//! following soul takes a Pallid's kiss in their place, veils them once from
+//! the Gaze and stands in a cage as a second rider; every soul freed feeds
+//! the party's Spark (shorter despair, harder blows on the run's bosses).
+//!
+//! The Choir (a step's `choir`): singers rooted on different rings. Once one
+//! falls the rest must fall within the window, longer the fewer the party,
+//! or the living raise the fallen; a following soul holds one voice once.
 
 use bevy_ecs::prelude::*;
 use realm_proto::control::ServerMsg;
+use realm_rules::dungeons::{Choir, DungeonDef, SpawnEntry};
 use realm_sim::lifts::Ride;
 use realm_sim::{SIM_HZ, Vec3};
 
 use super::dungeon::{GATE_LEAD, offset_of};
-use super::{MobMode, Player, Sim, planar_distance};
+use super::{Mob, MobMode, Player, Sim, planar_distance};
 
 /// Riders must stand in a docked cage this long before it rides.
 const BOARD_TICKS: u32 = SIM_HZ;
@@ -36,6 +47,24 @@ const MARK_TICKS: u32 = 8 * SIM_HZ;
 const GUARD_CALL: f32 = 36.0;
 /// The chain's jerk toward the shaft.
 const CHAIN_PULL: f32 = 7.5;
+
+/// How long a veil from the Gaze lasts.
+const VEIL_TICKS: u32 = 5 * SIM_HZ;
+
+/// The Choir of a run.
+pub(super) struct ChoirState {
+    pub step: usize,
+    /// The singers (indices into the run's creatures) and their spots.
+    pub singers: Vec<usize>,
+    pub spots: Vec<Vec3>,
+    pub entry: SpawnEntry,
+    pub window: u32,
+    pub hold: u32,
+    /// When the rest must have fallen by (once one has).
+    pub window_end: Option<u32>,
+    pub held: bool,
+    pub done: bool,
+}
 
 /// What the server watches on one cage between ticks.
 #[derive(Clone, Default)]
@@ -108,7 +137,17 @@ impl Sim {
                 self.well.watch[i] = LiftWatch::default();
                 continue;
             };
-            let riders = bodies.iter().filter(|(_, p)| lift.inside(now, *p)).count();
+            // a soul following a rider stands in the cage with them
+            let riders = bodies
+                .iter()
+                .filter(|(_, p)| lift.inside(now, *p))
+                .map(|(e, _)| {
+                    1 + self
+                        .world
+                        .get::<Player>(*e)
+                        .map_or(0, |p| p.afflictions.soul_count(tick).min(1))
+                })
+                .sum::<usize>();
             let weighted = lift.weighted(tick);
             let (copy, id) = (lift.copy, lift.id.clone());
             // The counterweight goes back on its hook once the cage it rode
@@ -252,12 +291,23 @@ impl Sim {
             }
             // judged on the tick the body is at (its newest input's), the
             // tick its owner draws the beam at
+            if p.afflictions.veiled_until > tick {
+                continue;
+            }
             let head = p.body.pos + Vec3::new(0.0, 1.65, 0.0);
             if gaze.sees(&self.terrain, p.last_input_tick, offset_of(copy), head) {
                 caught.push((c.entity, copy, p.afflictions.marked_until > tick));
             }
         }
         for (player, copy, already) in caught {
+            // a soul following them veils them from the light, once
+            if !already
+                && let Some(mut p) = self.world.get_mut::<Player>(player)
+                && p.afflictions.take_soul(tick)
+            {
+                p.afflictions.veiled_until = tick + VEIL_TICKS;
+                continue;
+            }
             self.mark(player, copy, already);
         }
     }
@@ -311,6 +361,361 @@ impl Sim {
         let d = toward.length();
         if d > 0.5 {
             self.push_player(player, toward * (CHAIN_PULL / d), 0.0);
+        }
+    }
+}
+
+impl Sim {
+    // -------------------------------------------------------------- souls
+
+    /// The souls freed in the run of the copy `pos` stands in (0 outside one).
+    fn spark_at(&self, pos: Vec3) -> u16 {
+        let copy = self.copy_of(pos);
+        if copy == 0 {
+            return 0;
+        }
+        self.runs
+            .iter()
+            .flatten()
+            .find(|r| r.copy == copy)
+            .map_or(0, |r| r.souls)
+    }
+
+    fn souls_def(&self, pos: Vec3) -> Option<realm_rules::dungeons::Souls> {
+        let copy = self.copy_of(pos);
+        let run = self.runs.iter().flatten().find(|r| r.copy == copy)?;
+        self.rules()
+            .dungeons
+            .dungeons
+            .get(&run.dungeon)?
+            .souls
+            .clone()
+    }
+
+    /// Despair on a player at `pos` lasts this share of itself (the Spark).
+    pub(super) fn despair_share(&self, pos: Vec3) -> f32 {
+        let souls = self.spark_at(pos);
+        if souls == 0 {
+            return 1.0;
+        }
+        self.souls_def(pos).map_or(1.0, |d| {
+            1.0 - (d.despair_cut * f32::from(souls)).min(d.despair_cap)
+        })
+    }
+
+    /// A player's blow on a run's boss at `pos` is this much stronger.
+    pub(super) fn spark_on_boss(&self, pos: Vec3) -> f32 {
+        let souls = self.spark_at(pos);
+        if souls == 0 {
+            return 1.0;
+        }
+        self.souls_def(pos)
+            .map_or(1.0, |d| 1.0 + d.boss_damage * f32::from(souls))
+    }
+
+    /// A soul following `player` spends itself for them (a Pallid's kiss
+    /// taken in their place, a Choir voice held): false when none follows.
+    pub(super) fn take_soul(&mut self, player: Entity) -> bool {
+        let tick = self.tick;
+        self.world
+            .get_mut::<Player>(player)
+            .is_some_and(|mut p| p.afflictions.take_soul(tick))
+    }
+
+    /// The cells of run `i`: a player standing at a closed one long enough
+    /// opens it and its soul follows them.
+    pub(super) fn cells_tick(&mut self, i: usize, def: &DungeonDef) {
+        let Some(souls) = def.souls.as_ref() else {
+            return;
+        };
+        let tick = self.tick;
+        let Some(copy) = self.runs[i].as_ref().map(|r| r.copy) else {
+            return;
+        };
+        let offset = offset_of(copy);
+        let players: Vec<(Entity, Vec3)> = self
+            .in_copy(copy)
+            .into_iter()
+            .filter_map(|(e, _)| {
+                let p = self.world.get::<Player>(e)?;
+                (p.dead_until == 0).then_some((e, p.body.pos))
+            })
+            .collect();
+        let open_ticks = (souls.open_s * SIM_HZ as f32) as u32;
+        for c in 0..souls.cells.len() {
+            let Some(r) = self.runs[i].as_mut() else {
+                return;
+            };
+            if r.cells.get(c).is_none_or(|open| *open) {
+                continue;
+            }
+            let at = Vec3::new(souls.cells[c][0], souls.cells[c][1], souls.cells[c][2]) + offset;
+            let near = players
+                .iter()
+                .find(|(_, p)| planar_distance(*p, at) <= souls.reach && (p.y - at.y).abs() < 2.0);
+            match (near, r.openers[c]) {
+                (Some((e, _)), Some((who, since))) if *e == who => {
+                    if tick >= since + open_ticks {
+                        self.open_cell(i, c, *e, souls);
+                    }
+                }
+                (Some((e, _)), _) => r.openers[c] = Some((*e, tick)),
+                (None, _) => r.openers[c] = None,
+            }
+        }
+    }
+
+    fn open_cell(
+        &mut self,
+        i: usize,
+        c: usize,
+        opener: Entity,
+        souls: &realm_rules::dungeons::Souls,
+    ) {
+        let tick = self.tick;
+        let Some(r) = self.runs[i].as_mut() else {
+            return;
+        };
+        r.cells[c] = true;
+        r.openers[c] = None;
+        r.souls += 1;
+        let (freed, copy) = (r.souls, r.copy);
+        let follow = (souls.follow_s * SIM_HZ as f32) as u32;
+        let name = self
+            .world
+            .get_mut::<Player>(opener)
+            .map(|mut p| {
+                p.afflictions
+                    .add_soul(tick, tick + follow, souls.max_follow);
+                p.sheet.name.clone()
+            })
+            .unwrap_or_default();
+        println!("[well] copy {copy}: {name} frees soul {c} ({freed} freed)");
+        self.say(
+            i,
+            &format!("{name} frees a soul from its cell. Souls freed: {freed}."),
+        );
+    }
+
+    // -------------------------------------------------------------- the Choir
+
+    /// The Choir's step fires: its singers at their spots (rooted where they
+    /// sing), a guard by each.
+    pub(super) fn start_choir(&mut self, i: usize, s: usize, c: &Choir) {
+        let rules = self.rules();
+        let Some((party, copy)) = self.runs[i].as_ref().map(|r| (r.roster.len(), r.copy)) else {
+            return;
+        };
+        let spots = if party <= c.solo_party {
+            &c.spots_solo
+        } else {
+            &c.spots_group
+        };
+        let entry = |at: [f32; 3], mob: &str, role: &str| SpawnEntry {
+            mob: mob.to_owned(),
+            role: role.to_owned(),
+            at,
+            ..SpawnEntry::default()
+        };
+        let mut entries: Vec<SpawnEntry> =
+            spots.iter().map(|sp| entry(*sp, &c.mob, &c.role)).collect();
+        if !c.guard.is_empty() {
+            for sp in spots {
+                // between the singer and the shaft
+                let inward = Vec3::new(-sp[0], 0.0, -sp[2]).normalize_or_zero() * 2.2;
+                entries.push(entry(
+                    [sp[0] + inward.x, sp[1], sp[2] + inward.z],
+                    &c.guard,
+                    "trash",
+                ));
+            }
+        }
+        let before = self.runs[i].as_ref().map_or(0, |r| r.mobs.len());
+        self.spawn_step(i, s, &entries);
+        let singers: Vec<usize> = (before..before + spots.len()).collect();
+        let offset = offset_of(copy);
+        let mut placed = Vec::new();
+        for &k in &singers {
+            let Some(entity) = self.runs[i]
+                .as_ref()
+                .and_then(|r| r.mobs.get(k))
+                .map(|m| m.entity)
+            else {
+                continue;
+            };
+            if let Some(mut m) = self.world.get_mut::<Mob>(entity) {
+                // a singer keeps to its ring
+                m.move_speed = 0.0;
+                placed.push(m.pos);
+            }
+        }
+        let max = rules.dungeons.group.max_party.max(2) as f32;
+        let u = ((party as f32 - 1.0) / (max - 1.0)).clamp(0.0, 1.0);
+        let window = c.window_s + (c.window_full_s - c.window_s) * u;
+        let spots_map: Vec<Vec3> = spots
+            .iter()
+            .map(|sp| Vec3::new(sp[0], sp[1], sp[2]) + offset)
+            .collect();
+        if let Some(r) = self.runs[i].as_mut() {
+            r.choir = Some(ChoirState {
+                step: s,
+                singers,
+                spots: if placed.len() == spots_map.len() {
+                    placed
+                } else {
+                    spots_map
+                },
+                entry: entry([0.0; 3], &c.mob, &c.role),
+                window: (window * SIM_HZ as f32) as u32,
+                hold: (c.hold_s * SIM_HZ as f32) as u32,
+                window_end: None,
+                held: false,
+                done: false,
+            });
+        }
+        println!(
+            "[well] copy {copy}: the Choir sings ({} singers, window {window:.0} s)",
+            spots.len()
+        );
+    }
+
+    fn singer_alive(&self, i: usize, k: usize) -> bool {
+        self.runs[i]
+            .as_ref()
+            .and_then(|r| r.mobs.get(k))
+            .and_then(|m| self.world.get::<Mob>(m.entity))
+            .is_some_and(|m| m.mode != MobMode::Dead)
+    }
+
+    /// The Choir's window: opened by the first voice to break off, closed
+    /// by the last; run out, the living raise the fallen.
+    pub(super) fn choir_tick(&mut self, i: usize) {
+        let tick = self.tick;
+        let Some((singers, window_end, window, hold, held, copy)) =
+            self.runs[i].as_ref().and_then(|r| {
+                let c = r.choir.as_ref().filter(|c| !c.done)?;
+                Some((
+                    c.singers.clone(),
+                    c.window_end,
+                    c.window,
+                    c.hold,
+                    c.held,
+                    r.copy,
+                ))
+            })
+        else {
+            return;
+        };
+        let fallen = singers
+            .iter()
+            .filter(|&&k| !self.singer_alive(i, k))
+            .count();
+        if fallen == singers.len() {
+            if let Some(c) = self.runs[i].as_mut().and_then(|r| r.choir.as_mut()) {
+                c.done = true;
+            }
+            println!("[well] copy {copy}: the Choir falls silent");
+            self.say(i, "The Choir falls silent.");
+            return;
+        }
+        if fallen == 0 {
+            return;
+        }
+        match window_end {
+            None => {
+                // a soul following anyone in the copy holds one voice, once
+                let holder = (!held)
+                    .then(|| {
+                        self.in_copy(copy).into_iter().find(|(e, _)| {
+                            self.world
+                                .get::<Player>(*e)
+                                .is_some_and(|p| p.afflictions.soul_count(tick) > 0)
+                        })
+                    })
+                    .flatten();
+                let mut end = tick + window;
+                let mut holding = false;
+                if let Some((e, _)) = holder
+                    && self.take_soul(e)
+                {
+                    end += hold;
+                    holding = true;
+                }
+                if let Some(c) = self.runs[i].as_mut().and_then(|r| r.choir.as_mut()) {
+                    c.window_end = Some(end);
+                    c.held |= holding;
+                }
+                let secs = (end - tick) / SIM_HZ;
+                if holding {
+                    self.say(i, &format!("A voice breaks off! A freed soul holds a singer's voice: {secs} seconds to silence the rest."));
+                } else {
+                    self.say(i, &format!("A voice breaks off! The rest of the Choir must fall within {secs} seconds."));
+                }
+            }
+            Some(end) if tick >= end => {
+                self.raise_singers(i);
+                if let Some(c) = self.runs[i].as_mut().and_then(|r| r.choir.as_mut()) {
+                    c.window_end = None;
+                }
+                println!("[well] copy {copy}: the Choir rises again");
+                self.say(i, "The Choir rises again!");
+            }
+            Some(_) => {}
+        }
+    }
+
+    /// The fallen singers stand again at their spots, whole (counted and
+    /// paid once: they keep their places in the run's list).
+    fn raise_singers(&mut self, i: usize) {
+        let rules = self.rules();
+        let Some((singers, spots, entry, step, difficulty, party)) =
+            self.runs[i].as_ref().and_then(|r| {
+                let c = r.choir.as_ref()?;
+                Some((
+                    c.singers.clone(),
+                    c.spots.clone(),
+                    c.entry.clone(),
+                    c.step,
+                    r.difficulty,
+                    r.roster.len(),
+                ))
+            })
+        else {
+            return;
+        };
+        let Some(pack) = self.runs[i].as_ref().and_then(|r| r.step_pack[step]) else {
+            return;
+        };
+        let Some(species) = self.game.species.iter().position(|x| x.id == entry.mob) else {
+            return;
+        };
+        let diff = rules.dungeons.difficulties[difficulty].clone();
+        let hp_scale = rules.dungeons.hp_scale(difficulty, &entry.role, party);
+        for (slot, &k) in singers.iter().enumerate() {
+            if self.singer_alive(i, k) {
+                continue;
+            }
+            let Some(level) = self.runs[i]
+                .as_ref()
+                .and_then(|r| r.mobs.get(k))
+                .map(|m| m.level)
+            else {
+                continue;
+            };
+            let at = spots.get(slot).copied().unwrap_or_default();
+            let mut e = entry.clone();
+            e.at = [at.x, at.y, at.z];
+            let raised =
+                self.spawn_run_mob(pack, species, level, at, hp_scale, diff.damage, &e, false);
+            if let Some(mut m) = self.world.get_mut::<Mob>(raised) {
+                m.exp_reward = 0;
+                m.windup_scale = diff.telegraph;
+                m.drop_scale = 0.0;
+                m.move_speed = 0.0;
+            }
+            if let Some(m) = self.runs[i].as_mut().and_then(|r| r.mobs.get_mut(k)) {
+                m.entity = raised;
+            }
         }
     }
 }

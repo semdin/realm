@@ -476,6 +476,16 @@ pub struct ChimeView {
     pub ready_tick: u32,
 }
 
+/// The Morhal Well's Choir as the run's players see it: the singers
+/// (entity ids, living or fallen), when the window the rest must fall in
+/// closes (server tick; 0: none running) and whether a soul holds a voice.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct ChoirView {
+    pub singers: Vec<u32>,
+    pub window_end: u32,
+    pub held: bool,
+}
+
 /// A dungeon run as the players in it see it.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct RunView {
@@ -511,6 +521,12 @@ pub struct RunView {
     pub hazards: Vec<HazardView>,
     /// The sleep chime, in a run that has one.
     pub chime: Option<ChimeView>,
+    /// The soul cells opened (dungeons.json `souls.cells` indices) and the
+    /// souls freed in the run (the party's Spark).
+    pub cells: Vec<u8>,
+    pub souls: u16,
+    /// The Choir, while it sings.
+    pub choir: Option<ChoirView>,
 }
 
 /// The dungeon gate, the ready check and a run.

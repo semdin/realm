@@ -53,35 +53,27 @@ static func dress(view: Node3D) -> void:
 
 # ------------------------------------------------------------------ cells
 
-## The grates, the souls, the bones and candles in the cells.
+## The soul cells' spots (dungeons.json morhal_well `souls.cells`: in front
+## of each grate on its floor), as the server opens them.
+static func soul_spots() -> Array:
+	var d: Variant = RealmContent.table("dungeons")
+	var out: Array = []
+	if d is Dictionary:
+		var w: Dictionary = (d as Dictionary).get("dungeons", {}).get("morhal_well", {})
+		for c: Array in w.get("souls", {}).get("cells", []):
+			out.append(Vector3(float(c[0]), float(c[1]), float(c[2])))
+	return out
+
+## The grates, the souls, the bones and candles in the cells. A soul cell's
+## grate and soul are nodes of their own (`view.soul_cells[index]`: {grate,
+## soul, at}) so the cell can open; every other grate is one multimesh.
 static func _cells(view: Node3D, rng: RandomNumberGenerator, headless: bool) -> void:
 	var bars: Array = []
 	var R := Layout.R_WALL
 	var cells := Arch.cells()
-	for i in cells.size():
-		var c: Dictionary = cells[i]
-		var deg := float(c["deg"])
-		var sill := float(c["sill"])
-		var top := float(c["top"])
-		var half := Arch.CELL_HALF
-		var n := 13
-		for k in n:
-			var across := -half + 0.08 + (half * 2.0 - 0.16) * float(k) / (n - 1)
-			var d := deg + rad_to_deg(across / R)
-			bars.append(Transform3D(Basis(), Layout.at(R + 0.08, d, (sill + top) * 0.5)))
-		for y in [sill + 0.35, top - 0.3]:
-			_iron_strip(view, Layout.at(R + 0.06, deg - rad_to_deg(half / R), y), Layout.at(R + 0.06, deg + rad_to_deg(half / R), y))
-		var inside := Layout.at(R + Arch.CELL_DEEP * 0.55, deg, sill)
-		var kind := i % 5
-		if kind < 3:
-			if not headless:
-				_soul(view, inside + Vector3(0, 1.1, 0), rng)
-		else:
-			var b: Node3D = view._prop(BONES, inside + Vector3(0, 0.02, 0), rad_to_deg(deg_to_rad(deg)) + rng.randf_range(-20, 20), 0.36)
-			if b != null:
-				b.rotation.y = deg_to_rad(deg + 90.0)
-		if kind == 1 or kind == 4:
-			_candles(view, Layout.at(R - 0.1, deg + rad_to_deg(0.55 / R), sill), rng, 3, false)
+	var spots := soul_spots()
+	var soul_cells: Array = []
+	soul_cells.resize(spots.size())
 	var cm := CylinderMesh.new()
 	cm.top_radius = 0.022
 	cm.bottom_radius = 0.022
@@ -89,10 +81,73 @@ static func _cells(view: Node3D, rng: RandomNumberGenerator, headless: bool) -> 
 	cm.radial_segments = 5
 	cm.rings = 1
 	cm.material = view._iron
+	for i in cells.size():
+		var c: Dictionary = cells[i]
+		var deg := float(c["deg"])
+		var sill := float(c["sill"])
+		var top := float(c["top"])
+		var half := Arch.CELL_HALF
+		var front: Vector3 = Layout.at(R - 0.9, deg, sill - Arch.CELL_SILL)
+		var soul := -1
+		for k in spots.size():
+			if (spots[k] as Vector3).distance_to(front) < 0.6:
+				soul = k
+		var n := 13
+		var grate: Array = []
+		for k in n:
+			var across := -half + 0.08 + (half * 2.0 - 0.16) * float(k) / (n - 1)
+			var d := deg + rad_to_deg(across / R)
+			grate.append(Transform3D(Basis(), Layout.at(R + 0.08, d, (sill + top) * 0.5)))
+		var inside := Layout.at(R + Arch.CELL_DEEP * 0.55, deg, sill)
+		if soul >= 0:
+			# the grate and its straps rise into the wall when the cell opens
+			var gate := Node3D.new()
+			gate.name = "CellGrate%d" % soul
+			view.dressing.add_child(gate)
+			var local: Array = []
+			for xf: Transform3D in grate:
+				local.append(xf)
+			var mm := _multimesh(view, "Bars", cm, local)
+			mm.reparent(gate, false)
+			var strap := Node3D.new()
+			gate.add_child(strap)
+			for y in [sill + 0.35, top - 0.3]:
+				_strap(view, strap, Layout.at(R + 0.06, deg - rad_to_deg(half / R), y), Layout.at(R + 0.06, deg + rad_to_deg(half / R), y))
+			var held := Node3D.new()
+			held.name = "CellSoul%d" % soul
+			view.dressing.add_child(held)
+			if not headless:
+				_soul(view, inside + Vector3(0, 1.1, 0), rng, held)
+			_candles(view, Layout.at(R - 0.1, deg + rad_to_deg(0.55 / R), sill), rng, 3, false)
+			soul_cells[soul] = {"grate": gate, "soul": held, "at": spots[soul], "inside": inside + Vector3(0, 1.1, 0)}
+			continue
+		bars.append_array(grate)
+		for y in [sill + 0.35, top - 0.3]:
+			_iron_strip(view, Layout.at(R + 0.06, deg - rad_to_deg(half / R), y), Layout.at(R + 0.06, deg + rad_to_deg(half / R), y))
+		# the rest hold what is left of those the Pallids emptied
+		if i % 2 == 0:
+			var b: Node3D = view._prop(BONES, inside + Vector3(0, 0.02, 0), deg + 90.0 + rng.randf_range(-20, 20), 0.36)
+			if b != null:
+				b.rotation.y = deg_to_rad(deg + 90.0)
 	_multimesh(view, "CellBars", cm, bars)
+	view.set("soul_cells", soul_cells)
+
+## An iron strap from `a` to `b` under `parent` (a grate that moves).
+static func _strap(view: Node3D, parent: Node3D, a: Vector3, b: Vector3) -> void:
+	var length := a.distance_to(b)
+	var mi := MeshInstance3D.new()
+	var bm := BoxMesh.new()
+	bm.size = Vector3(0.05, 0.05, length)
+	bm.material = view._iron
+	mi.mesh = bm
+	var dir := (b - a) / length
+	mi.transform = Transform3D(Basis.looking_at(dir, Vector3.UP), (a + b) * 0.5)
+	parent.add_child(mi)
 
 ## A trapped soul: a pale glow and a slow wisp of mist curling in it.
-static func _soul(view: Node3D, at: Vector3, rng: RandomNumberGenerator) -> void:
+static func _soul(view: Node3D, at: Vector3, rng: RandomNumberGenerator, parent: Node3D = null) -> void:
+	if parent == null:
+		parent = view.dressing
 	var glow := Sprite3D.new()
 	glow.name = "Soul"
 	glow.texture = load(GLOW)
@@ -102,7 +157,7 @@ static func _soul(view: Node3D, at: Vector3, rng: RandomNumberGenerator) -> void
 	glow.pixel_size = 0.0034
 	glow.position = at
 	glow.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	view.dressing.add_child(glow)
+	parent.add_child(glow)
 	var core := Sprite3D.new()
 	core.texture = glow.texture
 	core.billboard = BaseMaterial3D.BILLBOARD_ENABLED
@@ -110,7 +165,7 @@ static func _soul(view: Node3D, at: Vector3, rng: RandomNumberGenerator) -> void
 	core.modulate = Color(0.9, 0.97, 1.0, 0.9)
 	core.pixel_size = 0.0009
 	core.position = at + Vector3(0, -0.15, 0)
-	view.dressing.add_child(core)
+	parent.add_child(core)
 	var wisp := CPUParticles3D.new()
 	wisp.name = "SoulWisp"
 	var quad := QuadMesh.new()
@@ -144,7 +199,7 @@ static func _soul(view: Node3D, at: Vector3, rng: RandomNumberGenerator) -> void
 	wisp.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	wisp.position = at - Vector3(0, 0.4, 0)
 	wisp.speed_scale = rng.randf_range(0.8, 1.15)
-	view.dressing.add_child(wisp)
+	parent.add_child(wisp)
 
 static var _smoke: StandardMaterial3D
 

@@ -8,7 +8,7 @@
 
 use realm_proto::{
     STATUS_BLEED, STATUS_BURN, STATUS_FREEZE, STATUS_KNOCKED, STATUS_MARKED, STATUS_POISON,
-    STATUS_ROOTED, STATUS_SLOW, STATUS_STUN, STATUS_WEAK,
+    STATUS_ROOTED, STATUS_SLOW, STATUS_SOULS, STATUS_STUN, STATUS_WEAK,
 };
 use realm_rules::creatures::{Riders, shove_lock_ms};
 use realm_sim::{SIM_HZ, Vec3};
@@ -50,6 +50,10 @@ pub(super) struct Afflictions {
     pub weak_factor: f32,
     /// Caught in the Morhal Well's Gaze.
     pub marked_until: u32,
+    /// Freed souls following the player (when each goes; 0: none), and a
+    /// soul's veil from the Gaze.
+    pub souls: [u32; 3],
+    pub veiled_until: u32,
 }
 
 impl Afflictions {
@@ -72,6 +76,12 @@ impl Afflictions {
         put("bleed", self.bleed.map_or(0, |v| v.until));
         put("weak", self.weak_until);
         put("marked", self.marked_until);
+        put("veiled", self.veiled_until);
+        let mut souls: Vec<u32> = self.souls.iter().copied().filter(|&u| u > tick).collect();
+        souls.sort_unstable();
+        for (k, until) in souls.into_iter().enumerate() {
+            out.push((["soul1", "soul2", "soul3"][k.min(2)], until));
+        }
         out
     }
 
@@ -117,7 +127,47 @@ impl Afflictions {
         if self.marked_until > tick {
             bits |= STATUS_MARKED;
         }
+        if self.soul_count(tick) > 0 {
+            bits |= STATUS_SOULS;
+        }
         bits
+    }
+
+    /// How many freed souls follow the player now.
+    pub fn soul_count(&self, tick: u32) -> usize {
+        self.souls.iter().filter(|&&u| u > tick).count()
+    }
+
+    /// A soul spends itself for the player (the one whose time is nearest
+    /// its end): false when none follows.
+    pub fn take_soul(&mut self, tick: u32) -> bool {
+        let next = self
+            .souls
+            .iter_mut()
+            .filter(|u| **u > tick)
+            .min_by_key(|u| **u);
+        match next {
+            Some(u) => {
+                *u = 0;
+                true
+            }
+            None => false,
+        }
+    }
+
+    /// A freed soul starts following until `until`, if fewer than `max`
+    /// follow already.
+    pub fn add_soul(&mut self, tick: u32, until: u32, max: usize) -> bool {
+        if self.soul_count(tick) >= max.min(3) {
+            return false;
+        }
+        match self.souls.iter_mut().find(|u| **u <= tick) {
+            Some(slot) => {
+                *slot = until;
+                true
+            }
+            None => false,
+        }
     }
 }
 
@@ -133,6 +183,11 @@ impl Sim {
         power: f32,
     ) {
         let tick = self.tick;
+        // the Morhal Well's Spark: freed souls shorten despair
+        let despair_share = self
+            .world
+            .get::<Player>(victim)
+            .map_or(1.0, |p| self.despair_share(p.body.pos));
         let Some(mut p) = self.world.get_mut::<Player>(victim) else {
             return;
         };
@@ -189,10 +244,8 @@ impl Sim {
             p.restraint.root(now, now + ticks(riders.root_ms));
         }
         if riders.despair_ms > 0 {
-            p.afflictions.despair_until = p
-                .afflictions
-                .despair_until
-                .max(tick + ticks(riders.despair_ms));
+            let lasts = (ticks(riders.despair_ms) as f32 * despair_share) as u32;
+            p.afflictions.despair_until = p.afflictions.despair_until.max(tick + lasts);
         }
         if let Some(poison) = riders.poison {
             let damage = (power * poison.ratio).round().max(1.0);
@@ -348,11 +401,13 @@ impl Sim {
                 .collect();
             for player in near {
                 self.hit_player(player, mob, power * aura.damage_ratio, "poison", level);
+                let share = self
+                    .world
+                    .get::<Player>(player)
+                    .map_or(1.0, |p| self.despair_share(p.body.pos));
                 if let Some(mut p) = self.world.get_mut::<Player>(player) {
-                    p.afflictions.despair_until = p
-                        .afflictions
-                        .despair_until
-                        .max(tick + ticks(aura.despair_ms));
+                    let lasts = (ticks(aura.despair_ms) as f32 * share) as u32;
+                    p.afflictions.despair_until = p.afflictions.despair_until.max(tick + lasts);
                 }
             }
         }

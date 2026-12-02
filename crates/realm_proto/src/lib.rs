@@ -152,6 +152,8 @@ pub const STATUS_WEAK: u16 = 1 << 7;
 pub const STATUS_ROOTED: u16 = 1 << 8;
 /// Caught in the Gaze's light (the Morhal Well): its guards come for it.
 pub const STATUS_MARKED: u16 = 1 << 9;
+/// Freed souls follow it (the Morhal Well).
+pub const STATUS_SOULS: u16 = 1 << 10;
 /// A body that cannot act while any of these runs.
 pub const STATUS_LOCKED: u16 = STATUS_STUN | STATUS_FREEZE | STATUS_KNOCKED;
 

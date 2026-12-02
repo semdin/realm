@@ -151,6 +151,8 @@ pub enum Trigger {
     HpBelow(String, f32),
     /// A living player stands past this local z.
     Area(f32),
+    /// A living player stands below this local height (a shaft's rings).
+    Below(f32),
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -198,6 +200,44 @@ pub struct Pool {
     pub hp_share_s: f32,
 }
 
+/// The Morhal Well's Choir: singers rooted on different rings who sing
+/// together. Once one falls the rest must fall within the window (`window_s`
+/// for one player down to `window_full_s` for a full party), or the living
+/// raise the fallen. A soul following a player in the copy holds one voice
+/// once (`hold_s` more). The singers stand at `spots_solo` for a party of up
+/// to `solo_party` (two rings joined by a fall), else at `spots_group`, a
+/// guard by each.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Choir {
+    pub mob: String,
+    pub role: String,
+    pub guard: String,
+    pub window_s: f32,
+    pub window_full_s: f32,
+    pub hold_s: f32,
+    pub solo_party: usize,
+    pub spots_solo: Vec<[f32; 3]>,
+    pub spots_group: Vec<[f32; 3]>,
+}
+
+/// The souls the Pallids keep in a dungeon's cells (the Morhal Well): a cell
+/// opens to a player who stands at it `open_s`; its soul follows the one who
+/// freed it for `follow_s` (at most `max_follow` at once) and every soul
+/// freed in the run feeds the party's Spark: despair shorter by `despair_cut`
+/// a soul (at most `despair_cap`), and blows on the run's bosses harder by
+/// `boss_damage` a soul.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Souls {
+    pub cells: Vec<[f32; 3]>,
+    pub open_s: f32,
+    pub reach: f32,
+    pub follow_s: f32,
+    pub max_follow: usize,
+    pub despair_cut: f32,
+    pub despair_cap: f32,
+    pub boss_damage: f32,
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub struct Step {
     pub id: String,
@@ -213,6 +253,7 @@ pub struct Step {
     pub chest: Option<(String, [f32; 3])>,
     pub cocoon: Option<Cocoon>,
     pub pools: Vec<Pool>,
+    pub choir: Option<Choir>,
 }
 
 /// A dungeon's own hazard over a rectangle of its floor while its stretch of
@@ -252,6 +293,7 @@ pub struct DungeonDef {
     pub title: Option<(String, String)>,
     pub hazards: Vec<Hazard>,
     pub steps: Vec<Step>,
+    pub souls: Option<Souls>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -372,6 +414,9 @@ fn trigger(on: &str) -> Result<Trigger, String> {
         ),
         (Some("area"), Some(z), None) => {
             Trigger::Area(z.parse().map_err(|_| format!("trigger {on}"))?)
+        }
+        (Some("below"), Some(y), None) => {
+            Trigger::Below(y.parse().map_err(|_| format!("trigger {on}"))?)
         }
         _ => return Err(format!("unknown trigger {on}")),
     })
@@ -594,6 +639,23 @@ impl DungeonRules {
                             hp_share_s: f(&p["hp_share_s"], 0.0),
                         })
                         .collect(),
+                    choir: s["choir"].is_object().then(|| {
+                        let c = &s["choir"];
+                        let spots = |v: &Value| -> Vec<[f32; 3]> {
+                            v.as_array().into_iter().flatten().map(point).collect()
+                        };
+                        Choir {
+                            mob: c["mob"].as_str().unwrap_or("pallid").to_owned(),
+                            role: c["role"].as_str().unwrap_or("elite").to_owned(),
+                            guard: c["guard"].as_str().unwrap_or("").to_owned(),
+                            window_s: f(&c["window_s"], 40.0),
+                            window_full_s: f(&c["window_full_s"], 10.0),
+                            hold_s: f(&c["hold_s"], 15.0),
+                            solo_party: c["solo_party"].as_u64().unwrap_or(2) as usize,
+                            spots_solo: spots(&c["spots_solo"]),
+                            spots_group: spots(&c["spots_group"]),
+                        }
+                    }),
                     id: sid,
                 });
             }
@@ -642,6 +704,24 @@ impl DungeonRules {
                         })
                         .collect(),
                     steps,
+                    souls: x["souls"].is_object().then(|| {
+                        let o = &x["souls"];
+                        Souls {
+                            cells: o["cells"]
+                                .as_array()
+                                .into_iter()
+                                .flatten()
+                                .map(point)
+                                .collect(),
+                            open_s: f(&o["open_s"], 3.0),
+                            reach: f(&o["reach"], 1.8),
+                            follow_s: f(&o["follow_s"], 180.0),
+                            max_follow: o["max_follow"].as_u64().unwrap_or(3) as usize,
+                            despair_cut: f(&o["despair_cut"], 0.05),
+                            despair_cap: f(&o["despair_cap"], 0.5),
+                            boss_damage: f(&o["boss_damage"], 0.025),
+                        }
+                    }),
                 },
             );
         }

@@ -186,6 +186,10 @@ const COMPOSED := [
 	"Threehead's %s head slumps!",
 	"Threehead's %s head slumps! Threehead howls in fury!",
 	"%s begins to ring the sleep chime...",
+	# the Morhal Well
+	"%s frees a soul from its cell. Souls freed: %d.",
+	"A voice breaks off! The rest of the Choir must fall within %d seconds.",
+	"A voice breaks off! A freed soul holds a singer's voice: %d seconds to silence the rest.",
 	"A vine shrivels in the flames! %d left.",
 	"%s: a wave of creatures answers its call! (Wave %d/3)",
 	"The %s has been shattered by %s! Riches shower the realm!",

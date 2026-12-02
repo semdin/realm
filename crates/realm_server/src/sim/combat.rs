@@ -810,6 +810,12 @@ impl Sim {
                 .world
                 .get::<Player>(attacker)
                 .map_or(1.0, |p| p.afflictions.strength(tick));
+        // the Morhal Well's Spark: freed souls lend weight against its bosses
+        let raw = if self.world.get::<super::Mob>(victim).is_some_and(|m| m.boss) {
+            raw * self.spark_on_boss(mob_pos)
+        } else {
+            raw
+        };
         let mut state = self.dice_state;
         let mut amount = (raw * combat.resist_factor(species, &spell.element)).round();
         if pierce_chance > 0.0 && unit(&mut state) * 100.0 < pierce_chance {

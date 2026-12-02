@@ -1981,6 +1981,11 @@ impl Sim {
                 self.throw_back(victim, mob, damage, &ability.riders);
                 continue;
             }
+            // A freed soul following the player takes a Pallid's kiss for
+            // them (the Morhal Well).
+            if ability.id == "kiss" && self.take_soul(victim) {
+                continue;
+            }
             let dealt = self.hit_player(victim, mob, damage, name, level);
             if dealt > 0 {
                 let from = match ability.shape {

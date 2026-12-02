@@ -19,6 +19,7 @@ const Arch := preload("res://maps/dng_morhal_well/well_architecture.gd")
 const Machinery := preload("res://maps/dng_morhal_well/well_machinery.gd")
 const Dressing := preload("res://maps/dng_morhal_well/well_dressing.gd")
 const Barrow := preload("res://maps/grounds/grounds_barrow.gd")
+const Souls := preload("res://maps/dng_morhal_well/well_souls.gd")
 const COLD := Color(0.62, 0.8, 1.0)
 const WARM := Color(1.0, 0.64, 0.34)
 
@@ -28,6 +29,10 @@ var _trim2: Material
 var _dark: Material
 ## The cages and the Gaze, drawn from the server's schedule.
 var machinery: Node3D
+## The soul cells (well_dressing.gd: {grate, soul, at, inside} by the
+## dungeon's cell index), and their souls and the Choir on the client.
+var soul_cells: Array = []
+var souls_view: Node3D
 
 func _materials() -> void:
 	# The shaft: great weathered blocks gone dark with damp, seep stains down
@@ -325,6 +330,15 @@ func setup(session: Node, main: Node) -> void:
 		machinery.name = "Machinery"
 		add_child(machinery)
 		machinery.setup(session, main, _iron, _trim2, _rubble_mat)
+		souls_view = Souls.new()
+		souls_view.name = "Souls"
+		add_child(souls_view)
+		souls_view.setup(session, main, self)
+
+## The run's view (MapDungeon, every "state"): the cells, the Choir.
+func on_run_state(v: Dictionary) -> void:
+	if souls_view != null:
+		souls_view.on_run_state(v)
 
 ## Every way out as its pool of light, on the floor it stands on (the base
 ## puts them all on floor_y; this map has floors at six heights).
