@@ -465,7 +465,7 @@ fn step_up(body: &mut Body, world: &World, cap: &Capsule) {
     if speed < STEP_UP_MIN_SPEED {
         return;
     }
-    let probe = planar * (STEP_UP_PROBE / speed);
+    let mut probe = planar * (STEP_UP_PROBE / speed);
     let center = body.center();
     let Some(block) = world.sweep(cap, center, probe) else {
         return;
@@ -474,8 +474,21 @@ fn step_up(body: &mut Body, world: &World, cap: &Capsule) {
         return;
     }
     let up = Vec3::new(0.0, STEP_UP_HEIGHT, 0.0);
-    if world.sweep(cap, center, up).is_some() || world.sweep(cap, center + up, probe).is_some() {
+    if world.sweep(cap, center, up).is_some() {
         return;
+    }
+    // Lifted, the body may still run into a wall: a stair's side wall when it
+    // walks up pressed against it (twice where a winding stair's outer wall
+    // bends). Step along the wall instead, as the body itself slides along it.
+    for slide in 0..=2 {
+        let Some(wall) = world.sweep(cap, center + up, probe) else {
+            break;
+        };
+        let n = Vec3::new(wall.normal.x, 0.0, wall.normal.z).normalize_or_zero();
+        probe -= n * probe.dot(n).min(0.0);
+        if slide == 2 || probe.length() < STEP_UP_PROBE * 0.5 {
+            return;
+        }
     }
     let landing = body.pos + up + probe + Vec3::new(0.0, 0.05, 0.0);
     let Some(ground) = world.ray_down(landing, STEP_UP_HEIGHT + 0.35) else {
