@@ -35,6 +35,8 @@ const Scatter := preload("res://maps/grounds/grounds_scatter.gd")
 const TERRAIN_SCENE := "res://maps/grounds/grounds_terrain.tscn"
 ## `--check-grounds` (GroundsCheck).
 const CHECK_SCRIPT := "res://maps/grounds/grounds_check.gd"
+## `--bake-grass-mask` (GroundsGrassBake, a dev tool): where no grass grows.
+const GRASS_BAKE_SCRIPT := "res://maps/grounds/grounds_grass_bake.gd"
 
 ## The broom landing pad (maps.json spawn `castle_landing_pad`).
 const LANDING_PAD := Vector2(40.0, 15.0)
@@ -119,6 +121,11 @@ func setup(p_session: Node, p_main: Node) -> void:
 		check.set("game", main)
 		check.set("map", self)
 		add_child(check)
+	if OS.get_cmdline_user_args().has("--bake-grass-mask"):
+		var bake: Node = load(GRASS_BAKE_SCRIPT).new()
+		bake.name = "GrassBake"
+		bake.set("map", self)
+		add_child(bake)
 
 
 func _exit_tree() -> void:

@@ -25,6 +25,7 @@ extends Terrain3D
 const Scatter := preload("res://maps/grounds/grounds_scatter.gd")
 const Impostors := preload("res://maps/grounds/grounds_impostors.gd")
 const Mats := preload("res://maps/grounds/grounds_mats.gd")
+const Grass := preload("res://maps/grounds/grounds_grass.gd")
 
 ## The render layer (1-based) of the ground and its vegetation: the pitch's
 ## chalk decal paints this layer only.
@@ -61,6 +62,12 @@ var _focus := Vector3.INF
 var _emptied: Array = []
 ## The trees' far band (null until the vegetation is planted).
 var _impostors: Node3D
+## The grass round the camera (null until the vegetation is planted).
+var _grass: Node3D
+## The ground textures' names by id, read while the assets still list them
+## (Terrain3D empties the list once its texture arrays are built; the
+## colours and scales stay).
+var texture_names: PackedStringArray = []
 
 
 func _init() -> void:
@@ -69,6 +76,9 @@ func _init() -> void:
 	material = load(MATERIAL)
 	assets = load(ASSETS)
 	RenderCompat.clean_terrain_assets(assets)
+	for i in assets.get_texture_count():
+		var texture: Terrain3DTextureAsset = assets.get_texture_asset(i)
+		texture_names.append(texture.name if texture != null else "")
 	# The ground draws on its own layer; the vegetation joins it.
 	render_layers = (render_layers & ~1) | RENDER_BIT
 
@@ -126,6 +136,12 @@ func plant(preset: Dictionary) -> void:
 			add_child(_impostors)
 	if _impostors != null:
 		_impostors.set_ranges(assets, preset)
+	if _grass == null:
+		_grass = Grass.new()
+		add_child(_grass)
+		_grass.setup(self, preset)
+	else:
+		_grass.apply_quality(preset)
 
 
 ## Every variant's baked instances, thinned by `density` for the small stuff,

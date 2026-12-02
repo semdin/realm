@@ -22,7 +22,7 @@ class_name QualityPreset
 ##   * view distance (camera far plane) with fog density matched to it, so the
 ##     far plane always sits inside the haze;
 ##   * the map's own parts through its `apply_quality(preset)` (the grounds:
-##     vegetation, terrain detail, site draw distance, lamps, the triplanar
+##     vegetation, the grass round the camera, terrain detail, site draw distance, lamps, the triplanar
 ##     surfaces' light path; the castle: its glow);
 ##   * the spell effects' quality (SkillFX.quality) and the rain's density.
 ##
@@ -48,6 +48,12 @@ const PRESETS := {
 		# every preset casts tree shadows from LOD1 only (the shadow impostor):
 		# LOD0-only shadows appeared and vanished at 22 m
 		"vegetation_shadow_lod": 1,
+		# grass round the camera (GroundsGrass): how far (m) and how close the
+		# tufts stand (m); A/B on the Intel iGPU at 1600x900, 2026-12-02, the
+		# grass shown vs hidden over meadows: low 0.3-0.6 ms, medium
+		# 0.65-0.8 ms, high 0.8-1.25 ms
+		"grass_reach": 18.0,
+		"grass_spacing": 0.42,
 		"small_plant_shadows": false,
 		"terrain_mesh_size": 32,
 		"particle_scale": 0.5,
@@ -70,6 +76,8 @@ const PRESETS := {
 		"vegetation_lod_scale": 0.8,
 		"vegetation_far_scale": 0.7,
 		"vegetation_shadow_lod": 1,
+		"grass_reach": 28.0,
+		"grass_spacing": 0.38,
 		"small_plant_shadows": true,
 		"terrain_mesh_size": 48,
 		"particle_scale": 0.75,
@@ -92,6 +100,8 @@ const PRESETS := {
 		"vegetation_lod_scale": 1.0,
 		"vegetation_far_scale": 1.0,
 		"vegetation_shadow_lod": 1,
+		"grass_reach": 40.0,
+		"grass_spacing": 0.34,
 		"small_plant_shadows": true,
 		"terrain_mesh_size": 48,
 		"particle_scale": 1.0,
