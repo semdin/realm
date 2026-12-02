@@ -110,7 +110,9 @@ func set_ranges(assets: Terrain3DAssets, preset: Dictionary) -> void:
 			var asset := assets.get_mesh_asset(i)
 			if asset != null and asset.name == name:
 				near = asset.get_lod_range(asset.last_lod)
-				margin = maxf(margin, asset.fade_margin)
+				# the catalogue's margin: on Mobile GroundsTerrain zeroes the
+				# asset's (no fade there), the band still fades in over it
+				margin = maxf(margin, float(asset.get_meta("base_margin", asset.fade_margin)))
 		var far := float(variants[v].get("far", 0.0)) * far_scale
 		ranges[v] = Vector2(near, far)
 		far_max = maxf(far_max, far)

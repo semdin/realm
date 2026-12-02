@@ -63,8 +63,10 @@ const FLINCH_REFLECTED := [1.8, 1.0]
 const AREA_IMPACT := "shockwave"
 const CONE_CAST := "disarm"
 ## The thrown boulder: the grounds' rock, this big across; the last stretch
-## of the windup at most is its flight, on an arc this high.
-const BOULDER_MODEL := "res://assets/models/vegetation/rock_boulder.glb"
+## of the windup at most is its flight, on an arc this high. Its near mesh, not
+## rock_boulder.glb: that file holds the scan's whole LOD chain, every level
+## drawn at once over the others.
+const BOULDER_MESH := "res://assets/terrain/vegetation/rock_boulder_lod0.res"
 const BOULDER_SIZE := 1.5
 const BOULDER_FLIGHT := 0.55
 const BOULDER_ARC := 5.0
@@ -126,7 +128,7 @@ var strikes_synced := 0
 var souls_drained := 0
 ## Blows thrown back by the player's ward (the check reads it).
 var thrown_back := 0
-static var _boulder_scene: PackedScene = null
+static var _boulder_mesh: Mesh = null
 
 static func spell(id: String) -> Dictionary:
 	return HudActionBar.spells().get(id, {})
@@ -676,31 +678,20 @@ func _ability_impact(caster: int, data: Dictionary) -> void:
 		return
 	_burst(0, impact if VFXLibrary.has_spell(impact) else AREA_IMPACT, center, Vector3.DOWN)
 
-## The rock a creature throws: the grounds' boulder model sized to
+## The rock a creature throws: the grounds' boulder mesh sized to
 ## BOULDER_SIZE across, its centre on the node.
 func _boulder() -> Node3D:
-	if _boulder_scene == null:
-		_boulder_scene = load(BOULDER_MODEL) as PackedScene
+	if _boulder_mesh == null:
+		_boulder_mesh = load(BOULDER_MESH) as Mesh
 	var holder := Node3D.new()
 	holder.name = "Boulder"
 	add_child(holder)
-	if _boulder_scene == null:
+	if _boulder_mesh == null:
 		return holder
-	var model := _boulder_scene.instantiate() as Node3D
+	var model := MeshInstance3D.new()
+	model.mesh = _boulder_mesh
 	holder.add_child(model)
-	var box := AABB()
-	var first := true
-	for child in model.find_children("*", "MeshInstance3D", true, false):
-		var mesh := child as MeshInstance3D
-		var xf := Transform3D.IDENTITY
-		var node: Node = mesh
-		while node != null and node != model:
-			if node is Node3D:
-				xf = (node as Node3D).transform * xf
-			node = node.get_parent()
-		var local: AABB = xf * mesh.get_aabb()
-		box = local if first else box.merge(local)
-		first = false
+	var box := _boulder_mesh.get_aabb()
 	var extent := maxf(0.01, maxf(box.size.x, maxf(box.size.y, box.size.z)))
 	model.scale = Vector3.ONE * (BOULDER_SIZE / extent)
 	model.position = -box.get_center() * model.scale

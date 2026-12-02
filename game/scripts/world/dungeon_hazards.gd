@@ -31,8 +31,9 @@ const TINTS := {
 }
 ## A rockfall's stone: the grounds' boulder, this big across, falling from
 ## this high over the last ROCK_DROP seconds; the area spell's burst where it
-## lands.
-const ROCK_MODEL := "res://assets/models/vegetation/rock_boulder.glb"
+## lands. The boulder's near mesh, as CombatView's thrown one (not
+## rock_boulder.glb, which draws its whole LOD chain at once).
+const ROCK_MESH := "res://assets/terrain/vegetation/rock_boulder_lod0.res"
 const ROCK_SIZE := 1.3
 const ROCK_DROP := 0.5
 const ROCK_HEIGHT := 12.0
@@ -52,7 +53,7 @@ var _known: Dictionary = {}
 var drawn_kinds: Dictionary = {}
 var bursts := 0
 var expired := 0
-var _rock_scene: PackedScene
+var _rock_mesh: Mesh
 
 func _init() -> void:
 	name = "DungeonHazards"
@@ -140,31 +141,20 @@ func _drive(entry: Dictionary, now: float) -> void:
 	rock.global_position = _center(data) + Vector3.UP * (ROCK_HEIGHT * t * t + ROCK_SIZE * 0.4)
 	rock.rotation = Vector3((1.0 - t) * 2.5, 0.7, (1.0 - t) * 1.3)
 
-## The falling stone: the boulder model sized to ROCK_SIZE across, its centre
+## The falling stone: the boulder mesh sized to ROCK_SIZE across, its centre
 ## on the node.
 func _rock() -> Node3D:
-	if _rock_scene == null:
-		_rock_scene = load(ROCK_MODEL) as PackedScene
+	if _rock_mesh == null:
+		_rock_mesh = load(ROCK_MESH) as Mesh
 	var holder := Node3D.new()
 	holder.name = "FallingRock"
 	add_child(holder)
-	if _rock_scene == null:
+	if _rock_mesh == null:
 		return holder
-	var model := _rock_scene.instantiate() as Node3D
+	var model := MeshInstance3D.new()
+	model.mesh = _rock_mesh
 	holder.add_child(model)
-	var box := AABB()
-	var first := true
-	for child in model.find_children("*", "MeshInstance3D", true, false):
-		var mesh := child as MeshInstance3D
-		var xf := Transform3D.IDENTITY
-		var node: Node = mesh
-		while node != null and node != model:
-			if node is Node3D:
-				xf = (node as Node3D).transform * xf
-			node = node.get_parent()
-		var local: AABB = xf * mesh.get_aabb()
-		box = local if first else box.merge(local)
-		first = false
+	var box := _rock_mesh.get_aabb()
 	var extent := maxf(0.01, maxf(box.size.x, maxf(box.size.y, box.size.z)))
 	model.scale = Vector3.ONE * (ROCK_SIZE / extent)
 	model.position = -box.get_center() * model.scale

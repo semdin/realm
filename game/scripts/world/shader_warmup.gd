@@ -81,8 +81,9 @@ const TEXT_FIRST_START := "First start: preparing graphics. This can take severa
 const TEXT_SLOW := "Preparing graphics is taking a while. Please do not close the game."
 # i18n-end
 const HeroViewScript := "res://scripts/view/hero_view.gd"
-## The Warden's thrown boulder (CombatView keeps it once thrown).
-const BOULDER_MODEL := "res://assets/models/vegetation/rock_boulder.glb"
+## The Warden's thrown boulder and the rockfall stone (CombatView,
+## DungeonHazards: the grounds boulder's near mesh).
+const BOULDER_MESH := "res://assets/terrain/vegetation/rock_boulder_lod0.res"
 
 const PIPELINE_INFOS := [
 	RenderingServer.RENDERING_INFO_PIPELINE_COMPILATIONS_CANVAS,
@@ -418,7 +419,10 @@ func _add_combat_extras() -> void:
 	add_child(mark)
 	mark.position = _grid(_slot) + Vector3.UP
 	_slot += 1
-	_add_model(BOULDER_MODEL)
+	var boulder := MeshInstance3D.new()
+	boulder.mesh = load(BOULDER_MESH) as Mesh
+	add_child(boulder)
+	_place(boulder)
 	_add_blood()
 	_add_wards()
 	# the level-up moment's own shaders (its column, comets, ground light,

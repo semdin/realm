@@ -292,6 +292,14 @@ static func _asset_plan(list: Terrain3DAssets, preset: Dictionary) -> Array:
 	var far_scale := float(preset.get("vegetation_far_scale", lod_scale))
 	var shadow_lod := int(preset.get("vegetation_shadow_lod", 1))
 	var small_shadows := bool(preset.get("small_plant_shadows", true))
+	# Only Forward+ fades a visibility range (FADE_SELF). Mobile, the game's
+	# renderer, draws a fading LOD whole over 2 x the fade margin on both sides
+	# of its range, so both neighbouring LODs drew in a 16 m band round every
+	# switch: a tree twice as dense there, then a second pop, and up to 12 %
+	# more primitives (~2-3 ms) in a fir wood on the Intel iGPU (2026-12-02).
+	# There the LODs switch at their ranges (no margin) and the last LOD keeps
+	# the reach it had.
+	var fades := RenderingServer.get_current_rendering_method() == "forward_plus"
 	var wanted: Array = []
 	for i in list.get_mesh_count():
 		var asset := list.get_mesh_asset(i)
@@ -303,19 +311,28 @@ static func _asset_plan(list: Terrain3DAssets, preset: Dictionary) -> Array:
 			for l in asset.get_lod_count():
 				base.append(asset.get_lod_range(l))
 			asset.set_meta("base_ranges", base)
+		if not asset.has_meta("base_margin"):
+			asset.set_meta("base_margin", asset.fade_margin)
 		var base_ranges: Array = asset.get_meta("base_ranges")
+		var margin := float(asset.get_meta("base_margin", asset.fade_margin))
 		# A tree's far band is the impostors' (they scale their own far range):
 		# its Terrain3D LOD1 is the last LOD but keeps the near-LOD scale.
 		var banded: bool = Impostors.has_variant(asset.name)
 		var ranges: Array = []
 		for l in base_ranges.size():
 			ranges.append(float(base_ranges[l]) * (far_scale if l == asset.last_lod and not banded else lod_scale))
+		if not fades:
+			# a tree hands over to the impostors at its LOD1 range (they fade
+			# in over the 2 x margin before it)
+			if not banded:
+				ranges[asset.last_lod] = float(ranges[asset.last_lod]) + 2.0 * margin
+			margin = 0.0
 		# One shadow mesh at every distance: LOD0 cast its own detailed shadow
 		# and LOD1 a different one, so a tree's shadow changed shape as the
 		# camera came near. The shadow impostor draws the shadow LOD's mesh
 		# under the nearer LODs too.
 		var shadow_mesh := mini(shadow_lod, asset.last_lod)
-		var entry := {"ranges": ranges, "shadow_lod": shadow_mesh, "impostor": shadow_mesh, "cast": -1}
+		var entry := {"ranges": ranges, "margin": margin, "shadow_lod": shadow_mesh, "impostor": shadow_mesh, "cast": -1}
 		if _is_small_plant(asset.name):
 			entry["cast"] = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if small_shadows else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		wanted.append(entry)
@@ -341,6 +358,7 @@ static func _set_assets(list: Terrain3DAssets, wanted: Array) -> Array:
 		var ranges: Array = entry["ranges"]
 		for l in ranges.size():
 			asset.set_lod_range(l, float(ranges[l]))
+		asset.fade_margin = float(entry["margin"])
 		asset.last_shadow_lod = int(entry["shadow_lod"])
 		asset.shadow_impostor = int(entry["impostor"])
 		if int(entry["cast"]) >= 0:
@@ -365,7 +383,7 @@ static func _plain_leaves(list: Terrain3DAssets) -> void:
 
 
 static func _asset_state(asset: Terrain3DMeshAsset) -> Array:
-	var state: Array = [asset.visibility_layers, asset.last_shadow_lod, asset.shadow_impostor, asset.cast_shadows]
+	var state: Array = [asset.visibility_layers, asset.last_shadow_lod, asset.shadow_impostor, asset.cast_shadows, asset.fade_margin]
 	for l in asset.get_lod_count():
 		state.append(asset.get_lod_range(l))
 	return state
