@@ -130,6 +130,9 @@ jobs:
   realm-libs:
     name: realm_client (${{ matrix.os }})
     strategy:
+      # one platform's failure leaves the others built, so a re-run of the
+      # failed jobs redoes only that one
+      fail-fast: false
       matrix:
         include:
           - os: windows-2025
@@ -141,6 +144,9 @@ jobs:
     runs-on: ${{ matrix.os }}
     env:
       GIT_LFS_SKIP_SMUDGE: '1'
+      # A runner's DNS can drop out for a few seconds (2.0.40's first macOS
+      # run lost every crate download to it): keep retrying for ~2 minutes.
+      CARGO_NET_RETRY: '10'
     steps:
       - uses: actions/checkout@v7
         with:
@@ -149,6 +155,13 @@ jobs:
         shell: bash
         run: |
           rustup show active-toolchain || rustup toolchain install
+          # Only the pinned toolchain stays: rust-cache hashes every installed
+          # Rust into its key, so the image's own stable moving (macos-15
+          # gaining 1.100.1 next to the pinned 1.100.0) lost the cache.
+          pinned="$(rustup show active-toolchain | cut -d' ' -f1)"
+          for t in $(rustup toolchain list --quiet); do
+            [ "$t" = "$pinned" ] || rustup toolchain uninstall "$t"
+          done
           if [ "${{ matrix.os }}" = macos-15 ]; then
             rustup target add aarch64-apple-darwin x86_64-apple-darwin
           fi

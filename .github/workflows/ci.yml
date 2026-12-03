@@ -17,6 +17,8 @@ env:
   # deadlock is fixed in 4.8): its builds live in godot-builds.
   GODOT_VERSION: '4.8-beta3'
   CARGO_TERM_COLOR: always
+  # ride out a runner's few-second DNS drop-outs on crate downloads
+  CARGO_NET_RETRY: '10'
 
 jobs:
   build:
@@ -44,8 +46,15 @@ jobs:
     steps:
       - uses: actions/checkout@v7.0.1
 
+      # Only the pinned toolchain stays: rust-cache hashes every installed
+      # Rust into its key, so the image's own stable moving lost the cache.
       - name: Install the pinned toolchain
-        run: rustup show active-toolchain || rustup toolchain install
+        run: |
+          rustup show active-toolchain || rustup toolchain install
+          pinned="$(rustup show active-toolchain | cut -d' ' -f1)"
+          for t in $(rustup toolchain list --quiet); do
+            [ "$t" = "$pinned" ] || rustup toolchain uninstall "$t"
+          done
 
       - uses: Swatinem/rust-cache@v2.9.3
 
