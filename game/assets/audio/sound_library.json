@@ -2567,32 +2567,6 @@
       "purpose": "Shardglass Ward ends: Ward Shield's shatter into tinkling shards",
       "source": "Reuses spell_ward_shield_end (assets/audio/spells/ward_shield/end.wav)"
     },
-    "spell_dawnbreak_cast": {
-      "path": "assets/audio/spells/light_of_ithrel/cast.wav",
-      "bus": "sfx",
-      "gain_db": -4.0,
-      "pitch_variation": 0.04,
-      "loop": false,
-      "loop_mode": "disabled",
-      "spatial": true,
-      "sample_rate": 44100,
-      "seconds": 2.101,
-      "purpose": "Dawnbreak cast: Light of Ithrel's bright silvery burst rushing forward",
-      "source": "Reuses spell_light_of_ithrel_cast (assets/audio/spells/light_of_ithrel/cast.wav)"
-    },
-    "spell_dawnbreak_impact": {
-      "path": "assets/audio/spells/light_of_ithrel/impact.wav",
-      "bus": "sfx",
-      "gain_db": -6.0,
-      "pitch_variation": 0.05,
-      "loop": false,
-      "loop_mode": "disabled",
-      "spatial": true,
-      "sample_rate": 44100,
-      "seconds": 1.764,
-      "purpose": "Dawnbreak hit: Light of Ithrel's crystalline hit, quieter along a beam that strikes several bodies",
-      "source": "Reuses spell_light_of_ithrel_impact (assets/audio/spells/light_of_ithrel/impact.wav)"
-    },
     "spider_alert": {
       "path": "assets/audio/monsters/spider_alert.wav",
       "bus": "sfx",

@@ -4432,12 +4432,6 @@ msgstr "Etrafında 6 saniye boyunca cam kırıklarından bir kabuk örer; beceri
 msgid "Reflects a duel foe's bolts; other damage reduced by 35%."
 msgstr "Düello rakibinin mermilerini geri yansıtır; diğer hasarlar %35 azalır."
 
-msgid "Dawnbreak"
-msgstr "Tan Işığı"
-
-msgid "Throws a narrow beam of dawn light 28 metres straight ahead (an 18-degree fan). Pallids take triple damage and the light breaks a Pallid's attack; most other creatures resist it and take half. Everything it hits is slowed by 55% for 2 seconds (1 second on a boss), longer as the skill grows. Requires level 45."
-msgstr "Tam önüne, 28 metre boyunca dar bir tan ışığı huzmesi salar (18 derecelik bir yelpaze). Solgunlar üç kat hasar alır ve ışık bir Solgun'un saldırısını bozar; diğer yaratıkların çoğu ona dirençlidir ve yarı hasar alır. İsabet ettiği her şey 2 saniye boyunca %55 yavaşlar (patronlarda 1 saniye); beceri geliştikçe süre uzar. 45. seviye gerekir."
-
 msgid "Easy"
 msgstr "Kolay"
 

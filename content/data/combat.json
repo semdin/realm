@@ -869,8 +869,7 @@
       "ward_shield",
       "ultimate",
       "frost_grip",
-      "hushing_gale",
-      "dawnbreak"
+      "hushing_gale"
     ],
     "damage_per_level": 0.06,
     "master_damage_bonus": 0.1,

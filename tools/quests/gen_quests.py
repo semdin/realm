@@ -12,19 +12,23 @@ Ported 2026-11-16 from the old game's server/tools/gen_quests.py (ids through
 content/rename_map.toml); this copy is the one that writes the realm's chain.
 
 Rewards (size -> share of exp_threshold(level), oril, house reputation):
-    s small   15%   level x 30 + 80     10 rep
-    n normal  25%   level x 45 + 120    20 rep
-    b big     35%   level x 70 + 200    35 rep
-    B boss    45%   level x 110 + 400   60 rep   (bosses, dungeons, chapter ends)
+    s small    5%   level x 30 + 80     10 rep
+    n normal   8%   level x 45 + 120    20 rep
+    b big     12%   level x 70 + 200    35 rep
+    B boss    15%   level x 110 + 400   60 rep   (bosses, dungeons, chapter ends)
 
-The shares weigh a level's quests against each other. A level's quests, with
-the kills they ask for (realm_server's per-kill experience, tools/quests/
-quest_flow.py), always pay at least that level's threshold: where the shares
-fall short, every reward of the level grows by the same factor. A character who
-only follows the chain therefore reaches each quest's level by the time it
-claimed the ones before it; hunting on top of the chain only runs ahead of it.
-The generator walks the finished chain (quest_flow.Walk) and refuses to write
-one with a dead end.
+From level 11 a level's quests with the kills they ask for pay roughly a
+quarter of the level; hunting, dungeons and stones pay the rest (the owner,
+2026-12-03: quests paid 93-100 % of every level, far too much; they were three
+times these shares and topped up to the whole threshold). Levels 1 to
+ONBOARDING (the first two chapters) still pay the whole level, so a new player
+never finds the log empty. The generator prints how much of a level the chain
+pays.
+
+Quests with the same objective (type, target, boss) open one after another:
+each waits until the one before it in the chain was claimed (`requires`), so
+one kill never finishes several quests at once (four "Defeat N Pallids" open
+together all finished on the same kill).
 
 The threshold is realm_rules progress.rs exp_threshold: one ordinary
 creature's experience at the level x the kills a level takes without quests
@@ -42,11 +46,16 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 DATA = os.path.join(HERE, '..', '..', 'content', 'data')
 
 SIZES = {
-    's': (0.15, 30, 80, 10),
-    'n': (0.25, 45, 120, 20),
-    'b': (0.35, 70, 200, 35),
-    'B': (0.45, 110, 400, 60),
+    's': (0.05, 30, 80, 10),
+    'n': (0.08, 45, 120, 20),
+    'b': (0.12, 70, 200, 35),
+    'B': (0.15, 110, 400, 60),
 }
+# Objectives that count up (one event advances every open quest of its kind):
+# quests sharing one open in turn.
+SEQUENTIAL = ('kill', 'monolith', 'refine', 'enchant', 'dummy', 'dungeon')
+# Up to this level the quests (and the kills they ask for) pay the whole level.
+ONBOARDING = 10
 
 CHAPTERS = [
     (1, 'Apprentice Days', "Settle in at Kaf Castle, raised over the shard of the fallen World-Star Ithrel: your cloak, your first spells, your first broom."),
@@ -323,8 +332,9 @@ CHAIN = [
 ]
 
 # Story links: a quest opens only after the listed quests were claimed
-# (quest number -> numbers). Everything else opens on its level alone, so quests
-# accumulate in the log and none has to be done in order.
+# (quest number -> numbers). Everything else opens on its level alone (and after
+# the quest before it with the same objective, SEQUENTIAL), so quests
+# of different objectives accumulate in the log and need no order.
 REQUIRES = {
     2: [1],      # wear the cloak Master Teral Venn gave you
     10: [9],     # fly the broom Kaelen Rook gave you
@@ -346,22 +356,14 @@ def _round_half_up(x):
     return int(x + 0.5)
 
 
-def cover_levels(chain, rules):
-    """Raises each level's rewards (one factor per level) until the level's
-    quests and the kills they ask for pay its whole threshold. Kills one
-    creature counts toward every open quest of its kind, so a level's quests
-    on the same target need only the larger count."""
-    by_level = OrderedDict()
-    for q in chain:
-        by_level.setdefault(q['level'], []).append(q)
-    for level, quests in by_level.items():
-        kills = {}
-        for q in quests:
-            if q['type'] in ('kill', 'monolith'):
-                key = (q['type'], q['target'], bool(q.get('boss')))
-                per, _ = rules.kill_exp(q, level)
-                kills[key] = max(kills.get(key, 0), per * q['count'])
-        need = rules.threshold(level) - sum(kills.values())
+def cover_onboarding(chain, rules):
+    """Raises each onboarding level's rewards (one factor per level) until the
+    level's quests and the kills they ask for pay its whole threshold. Quests
+    on one target open one after another (SEQUENTIAL), so their kills add up."""
+    for level in range(1, ONBOARDING + 1):
+        quests = [q for q in chain if q['level'] == level]
+        kills = sum(rules.kill_exp(q, level)[0] * q['count'] for q in quests if q['type'] in ('kill', 'monolith'))
+        need = rules.threshold(level) - kills
         paid = sum(q['reward_exp'] for q in quests)
         if 0 < paid < need:
             factor = need / paid
@@ -384,6 +386,7 @@ def main():
     chain = []
     seen = set()
     per_level = {}
+    last_of = {}
     for index, row in enumerate(CHAIN):
         level, size, kind, target, count, title, name, desc, giver, extra = row
         per_level[level] = per_level.get(level, 0) + 1
@@ -413,9 +416,15 @@ def main():
             q['boss'] = True
         if extra.get('mounted'):
             q['mounted'] = True
-        if index + 1 in REQUIRES:
-            q['requires'] = ['q%03d' % n for n in REQUIRES[index + 1]]
-            assert all(n < index + 1 for n in REQUIRES[index + 1])
+        requires = ['q%03d' % n for n in REQUIRES.get(index + 1, [])]
+        assert all(n < index + 1 for n in REQUIRES.get(index + 1, []))
+        if kind in SEQUENTIAL:
+            objective = (kind, target, bool(extra.get('boss')))
+            if objective in last_of:
+                requires.append(last_of[objective])
+            last_of[objective] = qid
+        if requires:
+            q['requires'] = sorted(set(requires))
         q['reward_exp'] = _round_half_up(rules.threshold(level) * share)
         q['reward_gold'] = level * gold_per + gold_base
         q['reward_house_rep'] = rep
@@ -431,21 +440,35 @@ def main():
     assert sorted(per_level) == list(range(1, 51)) and all(n == 2 for l, n in per_level.items() if l > 2), per_level
     levels = [q['level'] for q in chain]
     assert levels == sorted(levels)
-    cover_levels(chain, rules)
+    cover_onboarding(chain, rules)
     walk = Walk(rules, chain, kills=True).run()
-    assert not walk.dead_ends, 'dead ends: %s' % walk.dead_ends
+    assert len(walk.done) == len(chain)
+    early = [d for d in walk.dead_ends if d[1] < ONBOARDING]
+    assert not early, 'the log runs dry before level %d: %s' % (ONBOARDING, early)
+    # how much of each level the chain pays (its rewards and the kills it asks
+    # for); hunting pays the rest
+    shares = []
+    for level in range(2, 50):
+        quests = [q for q in chain if q['level'] == level]
+        paid = sum(q['reward_exp'] for q in quests)
+        paid += sum(rules.kill_exp(q, level)[0] * q['count'] for q in quests if q['type'] in ('kill', 'monolith'))
+        shares.append(paid / rules.threshold(level))
+    shares.sort()
+    print('chain pays %.0f-%.0f %% of a level (median %.0f %%); hunting the rest' % (
+        shares[0] * 100, shares[-1] * 100, shares[len(shares) // 2] * 100))
 
     out = OrderedDict()
     out['_comment'] = (
         "Quest log, kept by the server (realm_rules quests.rs). Generated by tools/quests/gen_quests.py - edit the "
         "table there and re-run. Two quests per level 1-50. A quest is open once the player reached its `level` and claimed "
-        "every quest in `requires`; open quests accumulate and progress independently. A finished quest waits in `ready` until "
+        "every quest in `requires`; open quests accumulate and progress independently, but quests with the same objective (type, target, boss) open "
+        "one after another through `requires`, so one kill never finishes two. A finished quest waits in `ready` until "
         "the player claims it, which pays the reward. Types: talk (target = NPC name, within talk_radius), kill (target = mob species from its scene; "
         "`boss` counts only boss kills), dummy (hits on a training dummy), equip (target = equipment slot), refine (a successful "
         "refinement), enchant (a successful imbue), monolith, dungeon (target = dungeons.json id, the run completes), enter_map "
         "(target = map id), visit (target = a place below; `mounted` requires the broom). Rewards: reward_exp (a share of the "
-        "level's experience threshold by size; a level's quests with the kills they ask for pay at least its threshold, so "
-        "the chain never waits for a level: tools/quests/quest_flow.py), reward_gold, reward_house_rep, reward_items [{id, amount}] (bag, or a personal "
+        "level's experience threshold by size; a level's quests with the kills they ask for pay about a quarter of it, "
+        "hunting, dungeons and stones the rest), reward_gold, reward_house_rep, reward_items [{id, amount}] (bag, or a personal "
         "chest at the player's feet when it is full). Progress persists in the character's `quests` object (progress, "
         "ready, done).")
     out['chapters'] = [OrderedDict([('level', c[0]), ('title', c[1]), ('desc', c[2])]) for c in CHAPTERS]

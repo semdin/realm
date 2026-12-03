@@ -156,7 +156,7 @@
     "damage": 86,
     "magic_attack_coef": 0.7,
     "cooldown": 9.0,
-    "mana_cost": 60,
+    "mana_cost": 0,
     "cast_lock": 0.3,
     "range": 20.0,
     "cone_angle": 55.0,
@@ -220,29 +220,5 @@
     "interrupts": true,
     "requires_level": 15,
     "color": "#c8ecf4"
-  },
-  "dawnbreak": {
-    "id": "dawnbreak",
-    "element": "ithrel_light",
-    "name": "Dawnbreak",
-    "desc": "Throws a narrow beam of dawn light 28 metres straight ahead (an 18-degree fan). Pallids take triple damage and the light breaks a Pallid's attack; most other creatures resist it and take half. Everything it hits is slowed by 55% for 2 seconds (1 second on a boss), longer as the skill grows. Requires level 45.",
-    "delivery": "cone",
-    "damage": 104,
-    "magic_attack_coef": 0.8,
-    "cooldown": 12.0,
-    "mana_cost": 70,
-    "cast_lock": 0.32,
-    "range": 28.0,
-    "cone_angle": 18.0,
-    "slow": {
-      "ms": 2000,
-      "factor": 0.45,
-      "boss_ms": 1000
-    },
-    "banishes": [
-      "pallid"
-    ],
-    "requires_level": 45,
-    "color": "#ffe6b0"
   }
 }

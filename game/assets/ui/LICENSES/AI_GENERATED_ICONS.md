@@ -126,7 +126,6 @@ Tool: fal.ai `bytedance/seedream/v5.5/edit` (Seedream 5.5, 1024 px, 1:1), a text
 the project's own images as the style reference. No third-party image was used as an input. Resized with Lanczos to 512 px, full bleed. Painted in the night
 of 2026-11-18/19 (commit 67aa51c) for spells that did not exist yet; the old spells keep their own icons.
 
-* `icon_dawnbreak.png` - Dawnbreak: white-gold dawn light fanning through grey mist.
 * `icon_starnail.png` - Starnail: a splinter of star crystal driven down into cracked stone.
 * `icon_hushing_gale.png` - Hushing Gale: a silver-blue gust spiralling out of an open gloved palm.
 * `icon_shardglass_ward.png` - Shardglass Ward: a faceted wall of pale crystal catching a fiery bolt.

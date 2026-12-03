@@ -373,49 +373,6 @@ const SPELLS := {
 			], "length": 0.6, "audio": "spell_hushing_gale_impact"},
 		},
 	},
-	# Dawnbreak: a narrow beam of warm dawn light. A flash at the wand, golden
-	# streaks that fill the beam's length in a few tenths of a second and hang
-	# as motes, pulses of light marching down it and glints thrown its length;
-	# on each body a small burst of light.
-	"dawnbreak": {
-		"colour": Color(1.0, 0.82, 0.5),
-		"stages": {
-			"cast": {"layers": [
-				{"kind": "sprite", "energy_shape": 0, "blend": "add", "core": true, "colour": "accent",
-					"size": 1.4, "life": 0.24, "fade": "out"},
-				# the beam: streaks of light shot down the aim in a tight fan, every
-				# speed from slow to very fast under a hard drag, so in a few
-				# tenths of a second they stand spread along the whole beam and
-				# hang there as glowing motes while they cool
-				{"kind": "particles", "embers": true, "core": true, "colour": true, "dir": "aim",
-					"amount": 280, "life": 1.0, "speed": [6.0, 95.0], "size": [0.018, 0.04], "spread": 3.0,
-					"gravity": -0.3, "drag": 3.3, "turbulence": 1.2, "radius": 0.2, "energy": 2.0, "stretch": 0.05},
-				# pulses of light running down it, each a beat later
-				{"kind": "flipbook", "atlas": "vfx_wand_flash", "blend": "add", "core": true, "colour": true,
-					"size": 1.5, "forward": 2.0, "life": 0.42, "fit": true, "roll": true, "grow": [0.6, 1.2]},
-				{"kind": "flipbook", "atlas": "vfx_spark_burst", "blend": "add", "core": true, "colour": true,
-					"size": 1.7, "forward": 6.0, "life": 0.44, "delay": 0.04, "fit": true, "roll": true, "grow": [0.6, 1.2]},
-				{"kind": "flipbook", "atlas": "vfx_wand_flash", "blend": "add", "optional": true, "colour": true,
-					"size": 1.8, "forward": 10.0, "life": 0.44, "delay": 0.08, "fit": true, "roll": true, "grow": [0.6, 1.2]},
-				{"kind": "flipbook", "atlas": "vfx_spark_burst", "blend": "add", "optional": true, "colour": true,
-					"size": 2.0, "forward": 14.0, "life": 0.46, "delay": 0.12, "fit": true, "roll": true, "grow": [0.6, 1.2]},
-				{"kind": "flipbook", "atlas": "vfx_wand_flash", "blend": "add", "optional": true, "colour": true,
-					"size": 2.1, "forward": 18.5, "life": 0.46, "delay": 0.16, "fit": true, "roll": true, "grow": [0.6, 1.2]},
-				{"kind": "flipbook", "atlas": "vfx_spark_burst", "blend": "add", "optional": true, "colour": true,
-					"size": 2.3, "forward": 23.0, "life": 0.46, "delay": 0.2, "fit": true, "roll": true, "grow": [0.6, 1.2]},
-				{"kind": "particles", "tex": "vfx_star_flare", "blend": "add", "colour": "accent", "optional": true,
-					"amount": 56, "life": 0.85, "speed": 32.0, "size": 0.22, "spread": 5.0, "gravity": 0.0, "forward": true},
-				{"kind": "light", "colour": true, "energy": 3.6, "range": 9.0, "life": 0.6},
-			], "length": 0.9, "audio": "spell_dawnbreak_cast"},
-			"impact": {"layers": [
-				{"kind": "flipbook", "atlas": "vfx_wand_flash", "blend": "add", "core": true, "colour": true,
-					"size": 1.8, "life": 0.35, "fit": true, "roll": true, "grow": [0.6, 1.3]},
-				{"kind": "particles", "embers": true, "core": true, "colour": true, "dir": "up",
-					"amount": 30, "life": 1.0, "speed": [0.6, 2.4], "size": [0.008, 0.02], "spread": 120.0,
-					"gravity": -0.6, "drag": 1.4, "turbulence": 2.5, "radius": 0.25, "energy": 1.2},
-			], "length": 0.6, "audio": "spell_dawnbreak_impact"},
-		},
-	},
 }
 
 ## Quality variants: fewer layers, no dynamic lights, fewer particles and
