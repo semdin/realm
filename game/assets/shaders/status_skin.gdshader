@@ -2,9 +2,7 @@ shader_type spatial;
 // What a status does to a body's skin (StatusFX overlay): one shader, one look
 // per mode, laid over the body's own materials.
 //   0 burn    a little soot and the fire's flickering glow on the rim
-//   1 ice     a frozen shell climbing from the feet to `ice_cover` metres: deep
-//             teal ice, pale frosted streaks and cracks, a bright rim, and a
-//             band of light (`ice_sweep`, metres up) running up it once formed
+//   1 (ice: its own shader, status_ice.gdshader, as it reads the screen)
 //   2 frost   rime creeping up from the feet to `reach` metres (slowed)
 //   3 poison  a faint sickly green sheen that pulses
 //   4 blood   wet dark stains running down from the wounds
@@ -18,8 +16,6 @@ uniform int mode = 0;
 uniform sampler2D noise : filter_linear_mipmap, repeat_enable;
 uniform float reach = 0.9;
 uniform float grow = 0.0;
-uniform float ice_cover = 100.0;
-uniform float ice_sweep = -10.0;
 
 varying vec3 v_body;
 
@@ -44,21 +40,6 @@ void fragment() {
 		SPECULAR = 0.1;
 		EMISSION = vec3(1.0, 0.42, 0.1) * fres * 1.1 * flick;
 		ALPHA = clamp(0.16 + fres * 0.35, 0.0, 0.6);
-	} else if (mode == 1) {
-		float streak = smoothstep(0.55, 0.8, field(v_body * vec3(3.0, 0.8, 3.0)));
-		float crack = 1.0 - smoothstep(0.0, 0.03, abs(n - 0.5));
-		float edge = ice_cover + (n - 0.5) * 0.3;
-		float formed = 1.0 - smoothstep(edge - 0.12, edge, v_body.y);
-		float shine = exp(-abs(v_body.y - ice_sweep) / 0.09);
-		vec3 ice = mix(vec3(0.05, 0.2, 0.34), vec3(0.3, 0.62, 0.88), 0.35 + fres * 0.65);
-		// the body shows through the ice; the rim, the frost and the cracks
-		// are what is white
-		ALBEDO = mix(ice, vec3(0.9, 0.96, 1.0), max(streak * 0.6, crack * 0.8));
-		ROUGHNESS = 0.05 + streak * 0.3;
-		SPECULAR = 0.9;
-		EMISSION = vec3(0.1, 0.3, 0.6) * fres * 0.7 + vec3(0.5, 0.75, 1.0) * crack * 0.25
-			+ vec3(0.8, 0.95, 1.0) * shine * 0.9;
-		ALPHA = clamp(0.16 + fres * 0.42 + streak * 0.14 + crack * 0.25, 0.0, 0.72) * formed;
 	} else if (mode == 2) {
 		float edge = reach + (n - 0.5) * 0.4;
 		float cover = 1.0 - smoothstep(edge - 0.15, edge, v_body.y);

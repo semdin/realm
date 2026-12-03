@@ -65,6 +65,12 @@ const FLAME_ATLAS := "res://assets/vfx/atlases/flame_loop_8x8_1k.png"
 const SMOKE_ATLAS := "res://assets/vfx/atlases/smoke_puff_8x8_1k.png"
 const NOISE_TEX := "res://assets/vfx/tex/noise_erosion_512.png"
 const SKIN_SHADER := preload("res://assets/shaders/status_skin.gdshader")
+## A frozen body's ice (the body seen bent through it), its own shader: it
+## reads the screen, which the other skins need not pay for.
+const ICE_SKIN_SHADER := preload("res://assets/shaders/status_ice.gdshader")
+## Veins of light open in the ice this long into a freeze (Frost Grip's runs
+## 1.6 s at its first level), just before it would break.
+const THAW_CRACK_AT := 1.15
 const DIZZY_SHADER := preload("res://assets/shaders/dizzy_orbit.gdshader")
 const BLOOD_SHADER := preload("res://assets/shaders/blood_splat.gdshader")
 const SPARK_SHADER := preload("res://assets/shaders/ember_spark.gdshader")
@@ -282,6 +288,8 @@ func _begin(bit: int) -> void:
 			var tween := create_tween()
 			tween.tween_method(func(v: float) -> void: ice.set_shader_parameter("ice_cover", v), -0.2, top, 0.24) 				.set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_QUAD)
 			tween.tween_method(func(v: float) -> void: ice.set_shader_parameter("ice_sweep", v), -0.3, top, 0.42)
+			tween.tween_interval(maxf(0.0, THAW_CRACK_AT - 0.66))
+			tween.tween_method(func(v: float) -> void: ice.set_shader_parameter("thaw", v), 0.0, 1.0, 0.35)
 			_parts[bit] = _holder("Freeze", [_make_crystals(), _make_mist(Color(0.82, 0.93, 1.0, 0.32), -0.25, 5)])
 		STATUS_SLOW:
 			_parts[bit] = _holder("Slow", [_make_motes(Color(0.7, 0.9, 1.0, 0.9), -1.2, 10, 1.1, 0.09),
@@ -746,14 +754,20 @@ func _shatter() -> void:
 static func _material(kind: String) -> Material:
 	if _materials.has(kind):
 		return _materials[kind]
-	if kind in ["burn", "ice", "cold", "poison", "blood", "marked"]:
+	if kind == "ice":
+		var ice := ShaderMaterial.new()
+		ice.shader = ICE_SKIN_SHADER
+		ice.set_shader_parameter("noise", SpellEffect.asset(NOISE_TEX))
+		_materials[kind] = ice
+		return ice
+	if kind in ["burn", "cold", "poison", "blood", "marked"]:
 		# The skin looks (status_skin.gdshader): one shader, a mode each.
 		var skin := ShaderMaterial.new()
 		skin.shader = SKIN_SHADER
-		skin.set_shader_parameter("mode", {"burn": 0, "ice": 1, "cold": 2, "poison": 3, "blood": 4, "marked": 5}[kind])
+		skin.set_shader_parameter("mode", {"burn": 0, "cold": 2, "poison": 3, "blood": 4, "marked": 5}[kind])
 		skin.set_shader_parameter("noise", SpellEffect.asset(NOISE_TEX))
-		# the ice shell sits a little proud of the skin; rime reaches the knees
-		skin.set_shader_parameter("grow", 0.025 if kind == "ice" else 0.004)
+		# a skin look sits just proud of the skin; rime reaches the knees
+		skin.set_shader_parameter("grow", 0.004)
 		skin.set_shader_parameter("reach", 0.85)
 		_materials[kind] = skin
 		return skin

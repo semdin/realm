@@ -1,48 +1,61 @@
 extends Node3D
 class_name FrostFX
 
-## Frost Grip's ice, built as solids and not as glowing cards (the cards it
-## replaced read as a blue glow with nothing cold in it). A SpellEffect stage
-## builds one through a `custom` layer ({"kind": "custom", "fx": part}):
+## Frost Grip's ice, built as solids and not as glowing cards. A SpellEffect
+## stage builds one through a `custom` layer ({"kind": "custom", "fx": part}):
 ##
-##   cast    a small crystal grows on the wand tip as cold motes are drawn
-##           into it, and is spent as the bolt leaves;
-##   flight  the bolt: a long faceted crystal spinning about its length down
-##           the aim, two or three chips of ice wheeling round it, cold
-##           vapour left hanging behind (the stage's own trail and light ride
-##           with it);
-##   nova    the blast, to the spell's exact radius: rime racing out over the
-##           ground (frost_ground.gdshader, projected on whatever ground is
-##           there), clusters of ice spikes bursting up out of it as the
-##           front passes and cracking away a second later, shards of ice
-##           flung out to skid and bounce, a ring of freezing mist rolling
-##           out over the ground and frost glitter settling.
+##   cast    a small crystal grows on the wand tip, a cold glow in its heart,
+##           as specks of frost are drawn into it; it is spent as the bolt
+##           leaves;
+##   flight  the bolt: a long double-pointed crystal spinning about its length
+##           down the aim, a cold glow in its heart, chips of ice wheeling
+##           round it, glinting frost and cold vapour left hanging behind;
+##   nova    the blast, to the spell's exact radius: a wave of cold air that
+##           bends the world as it runs out; the ground freezing behind it in
+##           plates of ice under feathers of rime (frost_ground.gdshader);
+##           clusters of quartz-like crystals bursting up out of it as the
+##           front passes, each crystal a beat after the one before, snow
+##           powder and chips thrown up where each erupts; a second later
+##           veins of light open in them and they shatter into fragments that
+##           tumble and skid, with a puff of powder; freezing fog rolling out
+##           over the ground, frost glitter settling.
 ##
-## The ice is ice_body.gdshader on faceted meshes built here (seeded, so every
-## run builds the same pieces); a frozen body's crystals and the shards it
+## The ice is ice_body.gdshader on faceted crystals built here (seeded, so
+## every run builds the same pieces): it refracts the world behind it, its
+## cut edges are lines of light, powder lies on its upper faces. The fog and
+## powder are frost_fog.gdshader (cloud, lit from above, soft against the
+## ground), not a smoke picture. A frozen body's crystals and the shards it
 ## bursts into when it thaws are the same (`crystal_ring`, `shatter`, used by
 ## StatusFX). Counts follow the effect quality. Presentation only.
 
 const ICE_SHADER := preload("res://assets/shaders/ice_body.gdshader")
+const BURST_PROCESS := preload("res://assets/shaders/ice_burst_particles.gdshader")
 const SHARD_PROCESS := preload("res://assets/shaders/ice_shard_particles.gdshader")
 const GROUND_SHADER := preload("res://assets/shaders/frost_ground.gdshader")
+const FOG_SHADER := preload("res://assets/shaders/frost_fog.gdshader")
+const SHOCK_SHADER := preload("res://assets/shaders/frost_shock.gdshader")
 const NOISE := "res://assets/vfx/tex/noise_erosion_512.png"
-const SMOKE_ATLAS := "res://assets/vfx/atlases/smoke_puff_8x8_1k.png"
+## The ground's ice plates, a tileable cell pattern (frost_ground.gdshader).
+const CELLS_TEX := "res://assets/vfx/tex/ice_cells_512.png"
 const GLOW_TEX := "res://assets/vfx/tex/soft_glow_512.png"
 const STAR_TEX := "res://assets/vfx/tex/star_flare_256.png"
 const THAW_SOUND := "spell_frost_grip_end"
 ## The blast's rime runs out to the radius in this long (frost_ground's
-## `spread`); spikes burst up as it passes.
+## `spread`); the clusters burst up as it passes.
 const SPREAD := 0.3
+## Clusters stand this long after they erupt, then crack and shatter.
+const STAND := 1.15
 ## How long a blast's parts live (the rime lingers and melts).
-const NOVA_LIFE := 2.8
-## Spikes, shards, mist puffs and glitter of one blast, by effect quality.
+const NOVA_LIFE := 3.2
+## Clusters and what each throws, by effect quality: chips and powder puffs
+## per cluster as it erupts, fragments and puffs as it shatters.
 const NOVA_COUNTS := {
-	"low": {"clusters": 6, "shards": 16, "mist": 5, "glitter": 0},
-	"medium": {"clusters": 9, "shards": 26, "mist": 8, "glitter": 14},
-	"high": {"clusters": 12, "shards": 36, "mist": 10, "glitter": 22},
+	"low": {"clusters": 7, "chips": 3, "powder": 1, "fragments": 9, "sparks": 3, "puffs": 1, "mist": 4, "glitter": 8},
+	"medium": {"clusters": 9, "chips": 4, "powder": 2, "fragments": 11, "sparks": 6, "puffs": 2, "mist": 8, "glitter": 16},
+	"high": {"clusters": 12, "chips": 5, "powder": 3, "fragments": 13, "sparks": 8, "puffs": 2, "mist": 10, "glitter": 24},
 }
 const COLD := Color(0.8, 0.92, 1.0)
+const CLUSTER_VARIANTS := 3
 
 ## Meshes and materials, built once per process.
 static var _kept: Dictionary = {}
@@ -59,9 +72,14 @@ var floor_probe: Callable
 var _age := 0.0
 var _retired := false
 var _crystal: MeshInstance3D = null
+var _glow: MeshInstance3D = null
 var _orbiters: Array = []
-var _spikes: Array = []
+var _clusters: Array = []
 var _ground: MeshInstance3D = null
+var _shock: MeshInstance3D = null
+var _bursts: Array = []      # process materials driven by the blast's age
+## The blast's heart on the ground.
+var _centre := Vector3.ZERO
 var _emitters: Array = []
 var _spin := 0.0
 
@@ -104,10 +122,10 @@ func _process(delta: float) -> void:
 
 
 ## The bolt ended (SpellEffect.retire_travel): its crystal is spent on the
-## blast, its vapour stops and what is in the air drifts on.
+## blast, its trail stops and what is in the air drifts on.
 func retire() -> void:
 	_retired = true
-	for node: Node3D in [_crystal] + _orbiters:
+	for node: Node3D in [_crystal, _glow] + _orbiters:
 		if is_instance_valid(node):
 			node.visible = false
 	for emitter: GPUParticles3D in _emitters:
@@ -118,29 +136,30 @@ func retire() -> void:
 # ------------------------------------------------------------------ cast
 
 func _build_cast() -> void:
-	_crystal = _ice_node(crystal_mesh(4211, 6, 0.34, 0.075), 1.6)
+	_crystal = _ice_node(crystal_mesh(4211, 0.36, 0.07, 6, true), 1.4)
 	_crystal.scale = Vector3.ONE * 0.01
 	_orient(_crystal, direction, 0.0)
-	# cold drawn in from all round into the tip
+	_glow = _glow_node(0.55, Color(0.55, 0.85, 1.0, 0.0))
+	# specks of frost drawn in from all round into the tip
 	var motes := GPUParticles3D.new()
-	motes.amount = 10 if quality == "low" else 18
-	motes.lifetime = 0.32
+	motes.amount = 12 if quality == "low" else 20
+	motes.lifetime = 0.3
 	motes.one_shot = true
-	motes.explosiveness = 0.5
+	motes.explosiveness = 0.55
 	motes.local_coords = true
 	motes.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	var process := ParticleProcessMaterial.new()
 	process.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_SPHERE_SURFACE
 	process.emission_sphere_radius = 0.55
-	process.radial_velocity_min = -2.2
-	process.radial_velocity_max = -1.5
+	process.radial_velocity_min = -2.3
+	process.radial_velocity_max = -1.6
 	process.gravity = Vector3.ZERO
-	process.scale_min = 0.6
+	process.scale_min = 0.5
 	process.scale_max = 1.2
-	process.color = Color(0.75, 0.93, 1.0)
+	process.color = Color(0.78, 0.94, 1.0)
 	process.color_ramp = _fade_in_out()
 	motes.process_material = process
-	motes.draw_pass_1 = _glow_quad(0.06)
+	motes.draw_pass_1 = _star_quad(0.09)
 	add_child(motes)
 	motes.emitting = true
 
@@ -154,43 +173,57 @@ func _tick_cast() -> void:
 	var spent := 1.0 - smoothstep(0.26, 0.36, _age)
 	_crystal.scale = Vector3.ONE * maxf(0.01, grow * spent)
 	_orient(_crystal, direction, _age * 6.0)
+	_set_glow(_glow, clampf(grow, 0.0, 1.0) * spent * 0.75)
 
 
 # ------------------------------------------------------------------ flight
 
 func _build_flight() -> void:
-	_crystal = _ice_node(crystal_mesh(7703, 6, 0.62, 0.12), 1.4)
+	_crystal = _ice_node(crystal_mesh(7703, 0.86, 0.15, 6, true), 1.6)
+	_glow = _glow_node(1.1, Color(0.5, 0.85, 1.0, 0.55))
 	var chips := 2 if quality == "low" else 3
 	for i in chips:
-		var chip := _ice_node(crystal_mesh(9100 + i, 5, 0.15, 0.035), 1.2)
+		var chip := _ice_node(crystal_mesh(9100 + i, 0.2, 0.045, 5, true), 1.2)
 		chip.set_meta("phase", TAU * float(i) / float(chips))
 		_orbiters.append(chip)
-	# cold vapour left hanging in the air behind the bolt
-	var vapour := GPUParticles3D.new()
-	vapour.amount = 10 if quality == "low" else 18
-	vapour.lifetime = 0.75
-	vapour.local_coords = false
-	vapour.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	vapour.visibility_aabb = AABB(Vector3(-20, -6, -20), Vector3(40, 12, 40))
+	# frost glinting in the air behind it
+	var glints := GPUParticles3D.new()
+	glints.name = "Glints"
+	glints.amount = 16 if quality == "low" else 28
+	glints.lifetime = 0.7
+	glints.local_coords = false
+	glints.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	glints.visibility_aabb = AABB(Vector3(-20, -6, -20), Vector3(40, 12, 40))
 	var process := ParticleProcessMaterial.new()
 	process.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_SPHERE
-	process.emission_sphere_radius = 0.12
+	process.emission_sphere_radius = 0.18
 	process.spread = 180.0
 	process.initial_velocity_min = 0.1
-	process.initial_velocity_max = 0.4
-	process.gravity = Vector3(0.0, -0.25, 0.0)
-	process.damping_min = 0.5
-	process.damping_max = 1.0
-	process.scale_min = 0.7
+	process.initial_velocity_max = 0.6
+	process.gravity = Vector3(0.0, -0.7, 0.0)
+	process.damping_min = 0.6
+	process.damping_max = 1.2
+	process.scale_min = 0.5
 	process.scale_max = 1.2
-	process.scale_curve = _grow_curve(0.5, 1.6)
-	process.color = Color(COLD.r, COLD.g, COLD.b, 0.38)
+	process.scale_curve = _grow_curve(1.0, 0.2)
+	process.color = Color(0.85, 0.96, 1.0)
 	process.color_ramp = _fade_in_out()
-	process.anim_speed_min = 1.0
-	process.anim_speed_max = 1.0
-	vapour.process_material = process
-	vapour.draw_pass_1 = _smoke_quad(0.6)
-	add_child(vapour)
+	glints.process_material = process
+	glints.draw_pass_1 = _star_quad(0.09)
+	add_child(glints)
+	glints.emitting = true
+	_emitters.append(glints)
+	# cold vapour left hanging behind it
+	var vapour := _fog_emitter(10 if quality == "low" else 16, 0.8, 0.75)
+	var vp := vapour.process_material as ParticleProcessMaterial
+	vp.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_SPHERE
+	vp.emission_sphere_radius = 0.12
+	vp.spread = 180.0
+	vp.initial_velocity_min = 0.1
+	vp.initial_velocity_max = 0.4
+	vp.gravity = Vector3(0.0, -0.2, 0.0)
+	vp.scale_curve = _grow_curve(0.45, 1.5)
+	vp.color = Color(0.8, 0.9, 1.0, 0.55)
 	vapour.emitting = true
 	_emitters.append(vapour)
 
@@ -206,9 +239,10 @@ func _tick_flight(delta: float) -> void:
 	var basis := _aim_basis(direction)
 	for chip: MeshInstance3D in _orbiters:
 		var a := float(chip.get_meta("phase")) + _age * 9.0
-		var round_axis := basis * Vector3(cos(a) * 0.26, 0.0, sin(a) * 0.26)
-		chip.position = round_axis - direction * 0.12
+		chip.position = basis * Vector3(cos(a) * 0.3, 0.0, sin(a) * 0.3) - direction * 0.14
 		_orient(chip, direction, -_spin * 1.7 + a)
+	# the heart's glow breathes
+	_set_glow(_glow, 0.5 + 0.12 * sin(_age * 23.0))
 
 
 # ------------------------------------------------------------------ nova
@@ -217,12 +251,37 @@ func _build_nova(at: Vector3) -> void:
 	var counts: Dictionary = NOVA_COUNTS.get(quality, NOVA_COUNTS["low"])
 	var ground := floor_y if floor_y > SpellEffect.NO_FLOOR else at.y
 	var centre := Vector3(at.x, ground, at.z)
+	_centre = centre
 	var seed := randf() * 100.0
-	# the rime on the ground
+	_build_rime(centre, seed)
+	_build_shock(centre, seed)
+	var spots := _build_clusters(centre, int(counts["clusters"]))
+	_build_eruptions(spots, ground, counts)
+	_build_mist(centre, int(counts["mist"]))
+	_build_glitter(centre, int(counts["glitter"]))
+
+
+func _tick_nova() -> void:
+	if is_instance_valid(_ground):
+		_ground.set_instance_shader_parameter("age", _age)
+	for cluster: MultiMeshInstance3D in _clusters:
+		cluster.set_instance_shader_parameter("age", _age)
+	for process: ShaderMaterial in _bursts:
+		process.set_shader_parameter("age", _age)
+	if is_instance_valid(_shock):
+		# the cold wave runs out with the rime's front and is gone
+		var k := clampf(_age / (SPREAD * 1.15), 0.0, 1.0)
+		var r := maxf(0.2, radius * (1.0 - pow(1.0 - k, 3.0)))
+		_shock.scale = Vector3(r, lerpf(0.6, 1.0, k), r)
+		_shock.set_instance_shader_parameter("strength", (1.0 - k) * smoothstep(0.0, 0.04, _age))
+		_shock.visible = k < 1.0
+
+
+func _build_rime(centre: Vector3, seed: float) -> void:
 	_ground = MeshInstance3D.new()
 	_ground.name = "Rime"
 	var box := BoxMesh.new()
-	box.size = Vector3(radius * 2.0 + 2.0, 4.0, radius * 2.0 + 2.0)
+	box.size = Vector3(radius * 2.0 + 3.0, 4.0, radius * 2.0 + 3.0)
 	_ground.mesh = box
 	_ground.material_override = _ground_material()
 	_ground.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -233,106 +292,163 @@ func _build_nova(at: Vector3) -> void:
 	_ground.set_instance_shader_parameter("seed", seed)
 	_ground.set_instance_shader_parameter("plane", floor_normal)
 	_ground.set_instance_shader_parameter("age", 0.0)
-	_build_spikes(centre, int(counts["clusters"]))
-	_build_shards(centre, ground, int(counts["shards"]))
-	_build_mist(centre, int(counts["mist"]))
-	if int(counts["glitter"]) > 0:
-		_build_glitter(centre, int(counts["glitter"]))
 
 
-func _tick_nova() -> void:
-	if is_instance_valid(_ground):
-		_ground.set_instance_shader_parameter("age", _age)
-	for spikes: MultiMeshInstance3D in _spikes:
-		spikes.set_instance_shader_parameter("age", _age)
+func _build_shock(centre: Vector3, seed: float) -> void:
+	_shock = MeshInstance3D.new()
+	_shock.name = "ColdWave"
+	_shock.mesh = _shock_mesh()
+	_shock.material_override = _shock_material()
+	_shock.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_shock.top_level = true
+	add_child(_shock)
+	_shock.global_position = centre + Vector3.UP * 0.05
+	_shock.scale = Vector3(0.2, 0.6, 0.2)
+	_shock.set_instance_shader_parameter("seed", seed)
+	_shock.set_instance_shader_parameter("strength", 0.0)
 
 
-## Clusters of spikes: one at the heart, the rest round the blast, each of a
-## few spikes leaning out from the heart; taller near the heart, bursting up
-## as the rime's front reaches them.
-func _build_spikes(centre: Vector3, clusters: int) -> void:
+## Clusters of crystals: a big one at the heart, the rest round the blast,
+## each leaning out from the heart, bursting up as the rime's front reaches
+## them and shattering STAND seconds later. Returns where each one stands,
+## when it erupts and when it breaks: [Vector4(x, y, z, erupt), break, size].
+func _build_clusters(centre: Vector3, clusters: int) -> Array:
 	var rng := RandomNumberGenerator.new()
 	rng.randomize()
-	var placed: Array = [[], []]   # per mesh variant: [transform, custom]
+	var spots: Array = []
+	var placed: Array = []
+	for v in CLUSTER_VARIANTS:
+		placed.append([])
 	for c in clusters:
 		var spot := Vector2.ZERO
 		if c > 0:
-			var a := TAU * (float(c) + rng.randf_range(-0.35, 0.35)) / float(clusters - 1)
-			spot = Vector2(cos(a), sin(a)) * radius * rng.randf_range(0.3, 0.82)
-		var base := centre + Vector3(spot.x, 0.0, spot.y)
-		base.y = _ground_at(base, centre)
+			var a := TAU * (float(c) + rng.randf_range(-0.3, 0.3)) / float(clusters - 1)
+			spot = Vector2(cos(a), sin(a)) * radius * rng.randf_range(0.32, 0.8)
+		var foot := centre + Vector3(spot.x, 0.0, spot.y)
+		foot.y = _ground_at(foot, centre)
 		var out := Vector3(spot.x, 0.0, spot.y).normalized() if spot.length() > 0.01 else Vector3.ZERO
 		var near := 1.0 - spot.length() / radius
-		var count := rng.randi_range(4, 6) if c == 0 else rng.randi_range(3, 5)
-		for s in count:
-			var off := Vector3(rng.randf_range(-0.38, 0.38), 0.0, rng.randf_range(-0.38, 0.38))
-			var foot := base + off
-			var lean_dir := (out + off * 1.6 + Vector3(rng.randf_range(-0.3, 0.3), 0.0, rng.randf_range(-0.3, 0.3)))
-			lean_dir.y = 0.0
-			lean_dir = lean_dir.normalized() if lean_dir.length_squared() > 0.0001 else Vector3.RIGHT
-			var lean := rng.randf_range(0.15, 0.6) if c > 0 else rng.randf_range(0.05, 0.45)
-			var tilt := Basis(lean_dir.cross(Vector3.UP).normalized() * -1.0, lean) if lean > 0.0 else Basis()
-			var basis := tilt * Basis(Vector3.UP, rng.randf_range(0.0, TAU))
-			var height := rng.randf_range(0.7, 1.5) * lerpf(0.75, 1.35, near) * (1.25 if s == 0 else 1.0)
-			var reach_k := 1.0 - pow(1.0 - clampf(spot.length() / radius, 0.0, 1.0), 1.0 / 3.0)
-			var delay := SPREAD * reach_k + rng.randf_range(0.0, 0.05) + float(s) * 0.012
-			var xform := Transform3D(basis, foot - Vector3.UP * 0.08)
-			placed[s % 2].append([xform, Color(delay, height, rng.randf(), 0.0)])
-	for v in 2:
+		# leaning out from the heart, a little at random
+		var lean_dir := out + Vector3(rng.randf_range(-0.35, 0.35), 0.0, rng.randf_range(-0.35, 0.35))
+		var lean := rng.randf_range(0.1, 0.35) if c > 0 else 0.0
+		var tilt := Basis()
+		if lean > 0.0 and lean_dir.length_squared() > 0.0001:
+			tilt = Basis(Vector3.UP.cross(lean_dir.normalized()).normalized(), lean)
+		var size := rng.randf_range(0.85, 1.15) * lerpf(0.8, 1.15, near)
+		var basis := tilt * Basis(Vector3.UP, rng.randf_range(0.0, TAU)) * Basis().scaled(Vector3.ONE * size)
+		var reach_k := 1.0 - pow(1.0 - clampf(spot.length() / radius, 0.0, 1.0), 1.0 / 3.0)
+		var erupt := SPREAD * reach_k + rng.randf_range(0.0, 0.04)
+		var breaks := erupt + STAND + rng.randf_range(0.0, 0.3)
+		var variant := 0 if c == 0 else 1 + c % (CLUSTER_VARIANTS - 1)
+		placed[variant].append([Transform3D(basis, foot - Vector3.UP * 0.04), Color(erupt, breaks, rng.randf(), 0.0)])
+		spots.append([Vector4(foot.x, foot.y, foot.z, erupt), breaks, size])
+	for v in CLUSTER_VARIANTS:
 		var list: Array = placed[v]
 		if list.is_empty():
 			continue
 		var multimesh := MultiMesh.new()
 		multimesh.transform_format = MultiMesh.TRANSFORM_3D
 		multimesh.use_custom_data = true
-		multimesh.mesh = spike_mesh(310 + v * 17, 6 - v)
+		multimesh.mesh = cluster_mesh(v)
 		multimesh.instance_count = list.size()
 		for i in list.size():
 			multimesh.set_instance_transform(i, list[i][0])
 			multimesh.set_instance_custom_data(i, list[i][1])
 		var node := MultiMeshInstance3D.new()
-		node.name = "Spikes_%d" % v
+		node.name = "Crystals_%d" % v
 		node.multimesh = multimesh
 		node.material_override = _ice_material(2)
-		# no shadows: 40 spikes in the sun's cascades cost a 25 ms frame on the
-		# iGPU at high (measured 2026-12-03), and the rime under them reads
-		# as their shade
+		# no shadows: 40 crystals in the sun's cascades cost a 25 ms frame on
+		# the iGPU at high (measured 2026-12-03); the rime reads as their shade
 		node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		node.top_level = true
 		add_child(node)
 		node.global_transform = Transform3D.IDENTITY
 		node.set_instance_shader_parameter("age", 0.0)
-		_spikes.append(node)
+		_clusters.append(node)
+	return spots
 
 
-## Shards flung out over the blast from where the spikes burst.
-func _build_shards(centre: Vector3, ground: float, amount: int) -> void:
-	var shards := _shard_emitter(amount, 1.5)
-	var process := shards.process_material as ShaderMaterial
-	process.set_shader_parameter("ring", radius * 0.75)
-	process.set_shader_parameter("speed_min", 2.5)
-	process.set_shader_parameter("speed_max", 7.5)
+## What the clusters throw: chips and powder as each erupts, fragments and a
+## puff as each shatters, all from one emitter per kind (ice_burst_particles:
+## every particle waits at its cluster for that cluster's moment).
+func _build_eruptions(spots: Array, ground: float, counts: Dictionary) -> void:
+	var erupt := PackedVector4Array()
+	var shatter := PackedVector4Array()
+	for s: Array in spots:
+		var at: Vector4 = s[0]
+		erupt.append(at)
+		shatter.append(Vector4(at.x, at.y + 0.45 * float(s[2]), at.z, float(s[1])))
+	var n := spots.size()
+	# chips of ice thrown up as a cluster bursts out of the ground
+	_burst(erupt, ground, n * int(counts["chips"]), false, {
+		"speed_min": 3.0, "speed_max": 7.0, "spread_deg": 40.0, "size_min": 0.04, "size_max": 0.1,
+		"life_min": 0.5, "life_max": 0.9, "spot_radius": 0.3, "spot_height": 0.1})
+	# snow powder bursting up round its foot
+	_burst(erupt, ground, n * int(counts["powder"]), true, {
+		"speed_min": 0.8, "speed_max": 2.4, "spread_deg": 75.0, "size_min": 0.7, "size_max": 1.2,
+		"life_min": 0.6, "life_max": 1.0, "gravity": 0.6, "drag": 2.5, "grow": 2.0,
+		"spot_radius": 0.35, "spot_height": 0.15})
+	# fragments flung out as it shatters
+	_burst(shatter, ground, n * int(counts["fragments"]), false, {
+		"speed_min": 3.0, "speed_max": 8.0, "spread_deg": 85.0, "size_min": 0.1, "size_max": 0.28,
+		"life_min": 0.9, "life_max": 1.5, "spot_radius": 0.35, "spot_height": 1.0, "spin_max": 18.0})
+	# the light it gathered bursting out of it as glints
+	_burst(shatter, ground, n * int(counts["sparks"]), false, {
+		"speed_min": 2.0, "speed_max": 5.5, "spread_deg": 90.0, "size_min": 0.07, "size_max": 0.13,
+		"life_min": 0.25, "life_max": 0.45, "gravity": 2.0, "drag": 3.0, "spot_radius": 0.3, "spot_height": 1.0,
+		"spin_max": 0.0}, _star_quad(1.0))
+	# and a puff of powder where it stood
+	_burst(shatter, ground, n * int(counts["puffs"]), true, {
+		"speed_min": 0.3, "speed_max": 1.2, "spread_deg": 80.0, "size_min": 0.9, "size_max": 1.5,
+		"life_min": 0.8, "life_max": 1.2, "gravity": 0.3, "drag": 2.0, "grow": 1.7,
+		"spot_radius": 0.3, "spot_height": 0.6})
+
+
+func _burst(spots: PackedVector4Array, ground: float, amount: int, powder: bool, params: Dictionary,
+		draw: Mesh = null) -> void:
+	if amount <= 0 or spots.is_empty():
+		return
+	var emitter := GPUParticles3D.new()
+	emitter.name = "Powder" if powder else "Chips"
+	emitter.amount = amount
+	emitter.lifetime = NOVA_LIFE
+	emitter.one_shot = true
+	emitter.explosiveness = 1.0
+	emitter.local_coords = false
+	emitter.fixed_fps = 0
+	emitter.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	emitter.visibility_aabb = AABB(Vector3(-radius - 6.0, -6.0, -radius - 6.0), Vector3(radius * 2.0 + 12.0, 16.0, radius * 2.0 + 12.0))
+	var process := ShaderMaterial.new()
+	process.shader = BURST_PROCESS
+	var padded := spots.duplicate()
+	while padded.size() < 16:
+		padded.append(Vector4(0, 0, 0, 1.0e6))
+	process.set_shader_parameter("spots", padded)
+	process.set_shader_parameter("spot_count", spots.size())
 	process.set_shader_parameter("floor_y", ground)
-	process.set_shader_parameter("size_min", 0.06)
-	process.set_shader_parameter("size_max", 0.18)
-	add_child(shards)
-	shards.top_level = true
-	shards.global_position = centre + Vector3.UP * 0.1
-	shards.emitting = true
+	process.set_shader_parameter("upright", powder)
+	for key: String in params:
+		process.set_shader_parameter(key, params[key])
+	emitter.process_material = process
+	emitter.draw_pass_1 = draw if draw != null else (_fog_quad(1.0) if powder else _fragment_draw())
+	add_child(emitter)
+	# the particles live in world space; the node stands at the blast so its
+	# visibility box (and so its drawing and processing) is there
+	emitter.top_level = true
+	emitter.global_transform = Transform3D(Basis(), _centre)
+	emitter.emitting = true
+	_bursts.append(process)
 
 
-## Freezing mist rolling out over the ground from the heart.
+## Freezing fog rolling out over the ground from the heart.
 func _build_mist(centre: Vector3, amount: int) -> void:
-	var mist := GPUParticles3D.new()
+	var mist := _fog_emitter(amount, 2.0, radius * 0.42)
 	mist.name = "Mist"
-	mist.amount = amount
-	mist.lifetime = 1.9
 	mist.one_shot = true
 	mist.explosiveness = 0.85
-	mist.local_coords = false
-	mist.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	mist.visibility_aabb = AABB(Vector3(-radius - 4.0, -2.0, -radius - 4.0), Vector3(radius * 2.0 + 8.0, 6.0, radius * 2.0 + 8.0))
-	var process := ParticleProcessMaterial.new()
+	var process := mist.process_material as ParticleProcessMaterial
 	process.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_RING
 	process.emission_ring_axis = Vector3.UP
 	process.emission_ring_radius = radius * 0.35
@@ -345,52 +461,44 @@ func _build_mist(centre: Vector3, amount: int) -> void:
 	process.damping_min = radius * 0.3
 	process.damping_max = radius * 0.45
 	process.gravity = Vector3.ZERO
-	process.angle_min = -180.0
-	process.angle_max = 180.0
-	process.scale_min = 0.8
-	process.scale_max = 1.25
-	process.scale_curve = _grow_curve(0.55, 1.5)
-	process.color = Color(0.7, 0.82, 0.92, 0.26)
-	process.color_ramp = _fade_in_out()
-	process.anim_speed_min = 0.8
-	process.anim_speed_max = 1.0
-	mist.process_material = process
-	mist.draw_pass_1 = _smoke_quad(radius * 0.52)
-	add_child(mist)
+	process.scale_curve = _grow_curve(0.5, 1.4)
+	process.color = Color(0.82, 0.9, 1.0, 0.7)
 	mist.top_level = true
-	mist.global_position = centre + Vector3.UP * 0.55
+	mist.global_position = centre + Vector3.UP * 0.45
 	mist.emitting = true
 
 
 ## Frost glitter drifting down over the blast.
 func _build_glitter(centre: Vector3, amount: int) -> void:
+	if amount <= 0:
+		return
 	var glitter := GPUParticles3D.new()
 	glitter.name = "Glitter"
 	glitter.amount = amount
-	glitter.lifetime = 1.8
+	glitter.lifetime = 2.0
 	glitter.one_shot = true
-	glitter.explosiveness = 0.6
+	glitter.explosiveness = 0.5
 	glitter.local_coords = false
 	glitter.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	var process := ParticleProcessMaterial.new()
 	process.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_BOX
-	process.emission_box_extents = Vector3(radius * 0.7, 0.6, radius * 0.7)
+	process.emission_box_extents = Vector3(radius * 0.7, 0.8, radius * 0.7)
 	process.direction = Vector3.UP
 	process.spread = 60.0
 	process.initial_velocity_min = 0.3
 	process.initial_velocity_max = 1.4
-	process.gravity = Vector3(0.0, -0.9, 0.0)
+	process.gravity = Vector3(0.0, -0.8, 0.0)
 	process.damping_min = 0.4
 	process.damping_max = 0.8
 	process.scale_min = 0.5
 	process.scale_max = 1.3
-	process.color = Color(0.85, 0.96, 1.0)
+	process.color = Color(0.88, 0.97, 1.0)
 	process.color_ramp = _fade_in_out()
 	glitter.process_material = process
-	glitter.draw_pass_1 = _star_quad(0.1)
+	glitter.draw_pass_1 = _star_quad(0.12)
 	add_child(glitter)
 	glitter.top_level = true
-	glitter.global_position = centre + Vector3.UP * 1.4
+	glitter.global_position = centre + Vector3.UP * 1.5
 	glitter.emitting = true
 
 
@@ -408,59 +516,91 @@ func _ground_at(p: Vector3, centre: Vector3) -> float:
 
 # ------------------------------------------------------------------ freeze / thaw
 
-## Crystals grown round a frozen body's feet (StatusFX): a ring of leaning
-## ones and a few small ones between, growing in one after another.
+## Crystals grown round a frozen body's feet (StatusFX): small clusters of
+## the blast's crystals, growing in one after another.
 static func crystal_ring(holder: Node3D, body_radius: float, head: float) -> void:
 	var grow := clampf(head / 1.9, 0.8, 2.0)
-	var count := 9
+	var count := 5
 	for i in count:
-		var small := i % 3 == 2
-		var length := (randf_range(0.22, 0.34) if small else randf_range(0.42, 0.78)) * grow
-		var width := (randf_range(0.05, 0.07) if small else randf_range(0.08, 0.12)) * grow
 		var node := MeshInstance3D.new()
-		# four shapes of unit length, sized by the node's scale
-		node.mesh = crystal_mesh(5300 + i % 4, 6 if i % 2 == 0 else 5, 1.0, 0.16)
+		node.mesh = cluster_mesh(1 + i % (CLUSTER_VARIANTS - 1))
 		node.material_override = _ice_material(0)
 		node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		node.set_instance_shader_parameter("glow", 0.9)
-		var a := TAU * float(i) / float(count) + randf_range(-0.2, 0.2)
-		var r := body_radius * (randf_range(0.95, 1.2) if small else randf_range(0.65, 0.92))
-		node.position = Vector3(cos(a) * r, length * 0.28, sin(a) * r)
-		var lean := randf_range(0.25, 0.6)
-		node.rotation = Vector3(sin(a) * lean, randf_range(0.0, TAU), -cos(a) * lean)
+		var a := TAU * float(i) / float(count) + randf_range(-0.3, 0.3)
+		var r := body_radius * randf_range(0.7, 1.05)
+		node.position = Vector3(cos(a) * r, -0.04, sin(a) * r)
+		var out := Vector3(cos(a), 0.0, sin(a))
+		node.basis = Basis(Vector3.UP.cross(out).normalized(), randf_range(0.2, 0.5)) * Basis(Vector3.UP, randf_range(0.0, TAU))
+		var size := randf_range(0.3, 0.45) * grow
 		node.scale = Vector3.ONE * 0.01
 		holder.add_child(node)
-		var size := Vector3(width / 0.16, length, width / 0.16)
 		var tween := node.create_tween()
-		tween.tween_interval(float(i) * 0.018)
-		tween.tween_property(node, "scale", size, 0.2).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+		tween.tween_interval(float(i) * 0.03)
+		tween.tween_property(node, "scale", Vector3.ONE * size, 0.22).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 
 
-## A frozen body thaws: its ice bursts into shards that tumble to the ground,
-## a puff of frost dust, the cracking sound.
+## A frozen body thaws: its ice bursts into fragments that tumble to the
+## ground, a puff of powder, the cracking sound.
 static func shatter(world: Node, feet: Vector3, body_radius: float, head: float) -> void:
 	if world == null or not is_instance_valid(world):
 		return
-	var shards := _shard_emitter(18, 1.1)
-	var process := shards.process_material as ShaderMaterial
+	var shards := GPUParticles3D.new()
+	shards.name = "ThawShards"
+	shards.amount = 22
+	shards.lifetime = 1.3
+	shards.one_shot = true
+	shards.explosiveness = 0.95
+	shards.local_coords = false
+	shards.fixed_fps = 0
+	shards.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	shards.visibility_aabb = AABB(Vector3(-8, -4, -8), Vector3(16, 10, 16))
+	var process := ShaderMaterial.new()
+	process.shader = SHARD_PROCESS
 	process.set_shader_parameter("dir", Vector3.UP)
-	process.set_shader_parameter("spread_deg", 75.0)
-	process.set_shader_parameter("speed_min", 2.0)
-	process.set_shader_parameter("speed_max", 5.5)
+	process.set_shader_parameter("spread_deg", 80.0)
+	process.set_shader_parameter("speed_min", 1.8)
+	process.set_shader_parameter("speed_max", 5.0)
 	process.set_shader_parameter("emit_radius", body_radius * 0.8)
 	process.set_shader_parameter("floor_y", feet.y)
-	process.set_shader_parameter("size_min", 0.05)
-	process.set_shader_parameter("size_max", 0.15 * clampf(head / 1.9, 0.8, 1.6))
+	process.set_shader_parameter("size_min", 0.06)
+	process.set_shader_parameter("size_max", 0.17 * clampf(head / 1.9, 0.8, 1.6))
+	shards.process_material = process
+	shards.draw_pass_1 = _fragment_draw()
 	world.add_child(shards)
 	shards.global_position = feet + Vector3.UP * head * 0.45
 	shards.emitting = true
 	shards.finished.connect(shards.queue_free)
-	# a thin grey-blue dust (the flipbook is unshaded: a pale tint reads as a
-	# white ball in the sun)
-	var size := clampf(body_radius * 2.0, 1.0, 3.0)
-	FlipbookFX.play(world, feet, [
-		{"atlas": "smoke_puff_8x8_1k", "size": size, "height": head * 0.4, "fps": 30.0, "tint": Color(0.6, 0.7, 0.8), "opacity": 0.32},
-	], {"life": 1.0, "name": "ThawDust"})
+	# a puff of powder off the body
+	var puff := GPUParticles3D.new()
+	puff.name = "ThawPowder"
+	puff.amount = 4
+	puff.lifetime = 1.1
+	puff.one_shot = true
+	puff.explosiveness = 0.9
+	puff.local_coords = false
+	puff.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var pp := ParticleProcessMaterial.new()
+	pp.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_SPHERE
+	pp.emission_sphere_radius = body_radius * 0.6
+	pp.direction = Vector3.UP
+	pp.spread = 70.0
+	pp.initial_velocity_min = 0.3
+	pp.initial_velocity_max = 1.0
+	pp.gravity = Vector3(0.0, -0.3, 0.0)
+	pp.damping_min = 1.0
+	pp.damping_max = 1.5
+	pp.angle_min = -180.0
+	pp.angle_max = 180.0
+	pp.scale_curve = _grow_curve(0.6, 1.4)
+	pp.color = Color(0.85, 0.92, 1.0, 0.65)
+	pp.color_ramp = _fade_in_out()
+	puff.process_material = pp
+	puff.draw_pass_1 = _fog_quad(clampf(body_radius * 1.8, 0.9, 2.6))
+	world.add_child(puff)
+	puff.global_position = feet + Vector3.UP * head * 0.45
+	puff.emitting = true
+	puff.finished.connect(puff.queue_free)
 	var audio := world.get_node_or_null("/root/AudioManager")
 	if audio != null:
 		audio.call("play_sound_at", THAW_SOUND, feet + Vector3.UP * head * 0.5)
@@ -468,119 +608,182 @@ static func shatter(world: Node, feet: Vector3, body_radius: float, head: float)
 
 # ------------------------------------------------------------------ meshes
 
-## A long crystal along +Y, `length` from point to point: a ring of `sides`
-## facets with a long point at the front and a shorter one at the back, its
-## corners pushed in and out a little so no two facets are alike. Flat
-## normals (each face its own vertices), UV.y running 0..1 along it.
-static func crystal_mesh(seed: int, sides: int, length: float, width: float) -> ArrayMesh:
-	var key := "crystal|%d|%d|%.3f|%.3f" % [seed, sides, length, width]
+## One crystal along +Y (centred on the origin when pointed at both ends,
+## else standing on it, its foot a little below), `length` long and `width`
+## across: a ring of `sides` faces, a pointed cap (and a second one under it
+## when `both`).
+static func crystal_mesh(seed: int, length: float, width: float, sides: int, both: bool) -> ArrayMesh:
+	var key := "crystal|%d|%.3f|%.3f|%d|%s" % [seed, length, width, sides, both]
 	if _kept.has(key):
 		return _kept[key]
 	var rng := RandomNumberGenerator.new()
 	rng.seed = seed
-	var y0 := -length * 0.5
-	var y3 := length * 0.5
-	var y1 := y0 + length * rng.randf_range(0.18, 0.26)
-	var y2 := y3 - length * rng.randf_range(0.3, 0.42)
-	var back := Vector3(rng.randf_range(-0.15, 0.15) * width, y0, rng.randf_range(-0.15, 0.15) * width)
-	var front := Vector3(rng.randf_range(-0.2, 0.2) * width, y3, rng.randf_range(-0.2, 0.2) * width)
-	var ring_a: Array = []
-	var ring_b: Array = []
-	for i in sides:
-		var a := TAU * (float(i) + rng.randf_range(-0.18, 0.18)) / float(sides)
-		var ra := width * rng.randf_range(0.72, 0.95)
-		var rb := width * rng.randf_range(0.85, 1.1)
-		ring_a.append(Vector3(cos(a) * ra, y1 + rng.randf_range(-0.04, 0.04) * length, sin(a) * ra))
-		ring_b.append(Vector3(cos(a) * rb, y2 + rng.randf_range(-0.05, 0.05) * length, sin(a) * rb))
-	var st := _Faces.new()
-	for i in sides:
-		var j := (i + 1) % sides
-		st.tri(back, ring_a[j], ring_a[i])
-		st.quad(ring_a[i], ring_a[j], ring_b[j], ring_b[i])
-		st.tri(ring_b[i], ring_b[j], front)
-	var mesh := st.commit(length)
+	var b := _Crystals.new()
+	var foot := Vector3(0.0, -length * 0.5, 0.0) if both else Vector3(0.0, -0.06, 0.0)
+	b.crystal(foot, Vector3.UP, length if both else length + 0.06, width, sides, rng, 0.0, both)
+	var mesh := b.commit()
 	_kept[key] = mesh
 	return mesh
 
 
-## A spike of the blast, one metre high from its foot (y 0, sunk a little
-## below) to its point: a thick base, a waist, a long leaning point. The
-## draw shader stretches it to each spike's height.
-static func spike_mesh(seed: int, sides: int) -> ArrayMesh:
-	var key := "spike|%d|%d" % [seed, sides]
+## A cluster of crystals (variant 0: the big one at a blast's heart): one tall
+## crystal and several smaller ones round its foot leaning out, each with its
+## own delay (the shader bursts them up one after another). About 1.4 m high
+## (2 m for the heart's), standing on the origin.
+static func cluster_mesh(variant: int) -> ArrayMesh:
+	var key := "cluster|%d" % variant
 	if _kept.has(key):
 		return _kept[key]
 	var rng := RandomNumberGenerator.new()
-	rng.seed = seed
-	var width := 0.16
-	var foot: Array = []
-	var waist: Array = []
-	for i in sides:
-		var a := TAU * (float(i) + rng.randf_range(-0.2, 0.2)) / float(sides)
-		var r0 := width * rng.randf_range(0.85, 1.1)
-		var r1 := width * rng.randf_range(0.55, 0.8)
-		foot.append(Vector3(cos(a) * r0, -0.12, sin(a) * r0))
-		waist.append(Vector3(cos(a) * r1, rng.randf_range(0.42, 0.58), sin(a) * r1))
-	var tip := Vector3(rng.randf_range(-0.05, 0.05), 1.0, rng.randf_range(-0.05, 0.05))
-	var st := _Faces.new()
-	for i in sides:
-		var j := (i + 1) % sides
-		st.quad(foot[i], foot[j], waist[j], waist[i])
-		st.tri(waist[i], waist[j], tip)
-	var mesh := st.commit(1.0)
+	rng.seed = 6100 + variant * 131
+	var b := _Crystals.new()
+	var big := variant == 0
+	var main_len := rng.randf_range(1.75, 2.1) if big else rng.randf_range(1.15, 1.45)
+	var main_axis := Vector3(rng.randf_range(-0.12, 0.12), 1.0, rng.randf_range(-0.12, 0.12)).normalized()
+	b.crystal(Vector3(0.0, -0.1, 0.0), main_axis, main_len, rng.randf_range(0.16, 0.2) * (1.25 if big else 1.0), 6, rng, 0.0, false)
+	var others := rng.randi_range(6, 8) if big else rng.randi_range(4, 6)
+	for i in others:
+		var a := TAU * (float(i) + rng.randf_range(-0.3, 0.3)) / float(others)
+		var out := Vector3(cos(a), 0.0, sin(a))
+		var foot := out * rng.randf_range(0.08, 0.3) * (1.3 if big else 1.0) + Vector3(0.0, -0.1, 0.0)
+		var lean := rng.randf_range(0.35, 0.95)
+		var axis := (Vector3.UP * cos(lean) + out * sin(lean)).normalized()
+		var len := rng.randf_range(0.3, 0.85) * (1.3 if big else 1.0)
+		var width := len * rng.randf_range(0.11, 0.17)
+		b.crystal(foot, axis, len, width, 5 + rng.randi() % 2, rng, 0.03 + float(i) * rng.randf_range(0.012, 0.028), false)
+	var mesh := b.commit()
 	_kept[key] = mesh
 	return mesh
 
 
-## A chip of ice: a small irregular double point.
-static func shard_mesh() -> ArrayMesh:
-	if _kept.has("shard"):
-		return _kept["shard"]
-	var mesh := crystal_mesh(8821, 4, 1.0, 0.36)
-	_kept["shard"] = mesh
+## A fragment of ice: a short, broken double-pointed crystal.
+static func fragment_mesh() -> ArrayMesh:
+	if _kept.has("fragment"):
+		return _kept["fragment"]
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 8821
+	var b := _Crystals.new()
+	b.crystal(Vector3(0.0, -0.5, 0.0), Vector3(0.12, 1.0, -0.08).normalized(), 1.0, 0.26, 5, rng, 0.0, true)
+	var mesh := b.commit()
+	_kept["fragment"] = mesh
 	return mesh
 
 
-## Faces of a closed, roughly convex solid round the Y axis, each wound to
-## face out from the axis and given its own flat normal.
-class _Faces:
+## Faceted crystals: every triangle its own three vertices (flat normals),
+## wound to face out from its crystal's axis (Godot's front faces wind
+## clockwise seen from outside), its barycentric corner in COLOR (the
+## diagonal of a quad lifted out, so only the cut edges show as lines) and
+## its crystal's foot + delay (CUSTOM0) and axis + length (CUSTOM1).
+class _Crystals:
 	var verts := PackedVector3Array()
 	var normals := PackedVector3Array()
-	var uvs := PackedVector2Array()
+	var colors := PackedColorArray()
+	var custom0 := PackedFloat32Array()
+	var custom1 := PackedFloat32Array()
+	var _foot := Vector3.ZERO
+	var _axis := Vector3.UP
+	var _len := 1.0
+	var _delay := 0.0
 
-	func tri(a: Vector3, b: Vector3, c: Vector3) -> void:
+	func crystal(foot: Vector3, axis: Vector3, length: float, width: float, sides: int,
+			rng: RandomNumberGenerator, delay: float, both: bool) -> void:
+		_foot = foot
+		_axis = axis.normalized()
+		_len = length
+		_delay = delay
+		var side := _axis.cross(Vector3.FORWARD if absf(_axis.dot(Vector3.FORWARD)) < 0.9 else Vector3.RIGHT).normalized()
+		var other := _axis.cross(side)
+		var cap := length * rng.randf_range(0.2, 0.3)
+		var base_cap := length * rng.randf_range(0.14, 0.22) if both else 0.0
+		var lo: Array = []
+		var hi: Array = []
+		for i in sides:
+			var a := TAU * (float(i) + rng.randf_range(-0.15, 0.15)) / float(sides)
+			var dir := side * cos(a) + other * sin(a)
+			var r0 := width * rng.randf_range(0.82, 1.0)
+			var r1 := width * rng.randf_range(0.86, 1.05)
+			lo.append(foot + _axis * (base_cap + rng.randf_range(-0.03, 0.03) * length) + dir * r0)
+			hi.append(foot + _axis * (length - cap + rng.randf_range(-0.04, 0.04) * length) + dir * r1)
+		var tip := foot + _axis * length + (side * rng.randf_range(-0.12, 0.12) + other * rng.randf_range(-0.12, 0.12)) * width
+		var bottom := foot + (side * rng.randf_range(-0.1, 0.1) + other * rng.randf_range(-0.1, 0.1)) * width
+		for i in sides:
+			var j := (i + 1) % sides
+			_quad(lo[i], lo[j], hi[j], hi[i])
+			_tri(hi[i], hi[j], tip, -1)
+			if both:
+				_tri(lo[j], lo[i], bottom, -1)
+
+	func _quad(a: Vector3, b: Vector3, c: Vector3, d: Vector3) -> void:
+		# the diagonal a-c lies inside the face: lifted out of both halves
+		_tri(a, b, c, 1)
+		_tri(a, c, d, 2)
+
+	func _tri(a: Vector3, b: Vector3, c: Vector3, hide: int) -> void:
+		var cols := [Color(1, 0, 0), Color(0, 1, 0), Color(0, 0, 1)]
+		if hide >= 0:
+			for k in 3:
+				var col: Color = cols[k]
+				col[hide] += 1.0
+				cols[k] = col
 		var n := (b - a).cross(c - a)
 		var mid := (a + b + c) / 3.0
-		var out := mid - Vector3(0.0, mid.y, 0.0)
+		var along := (mid - _foot).dot(_axis)
+		var out := mid - (_foot + _axis * along)
 		if out.length_squared() < 0.000001:
-			out = Vector3.UP * signf(mid.y)
-		# Godot's front faces wind clockwise seen from outside: the cross
-		# product of a clockwise triangle points in
+			out = _axis * signf(along - _len * 0.5)
 		if n.dot(out) > 0.0:
 			var t := b
 			b = c
 			c = t
+			var tc: Color = cols[1]
+			cols[1] = cols[2]
+			cols[2] = tc
 			n = -n
 		var face := -n.normalized()
-		for v: Vector3 in [a, b, c]:
-			verts.append(v)
+		var p := [a, b, c]
+		for k in 3:
+			verts.append(p[k])
 			normals.append(face)
+			colors.append(cols[k])
+			custom0.append_array([_foot.x, _foot.y, _foot.z, _delay])
+			custom1.append_array([_axis.x, _axis.y, _axis.z, _len])
 
-	func quad(a: Vector3, b: Vector3, c: Vector3, d: Vector3) -> void:
-		tri(a, b, c)
-		tri(a, c, d)
-
-	func commit(length: float) -> ArrayMesh:
-		for v: Vector3 in verts:
-			uvs.append(Vector2(0.5, v.y / maxf(0.001, length) + 0.5))
+	func commit() -> ArrayMesh:
 		var arrays := []
 		arrays.resize(Mesh.ARRAY_MAX)
 		arrays[Mesh.ARRAY_VERTEX] = verts
 		arrays[Mesh.ARRAY_NORMAL] = normals
-		arrays[Mesh.ARRAY_TEX_UV] = uvs
+		arrays[Mesh.ARRAY_COLOR] = colors
+		arrays[Mesh.ARRAY_CUSTOM0] = custom0
+		arrays[Mesh.ARRAY_CUSTOM1] = custom1
+		var flags := (Mesh.ARRAY_CUSTOM_RGBA_FLOAT << Mesh.ARRAY_FORMAT_CUSTOM0_SHIFT) \
+			| (Mesh.ARRAY_CUSTOM_RGBA_FLOAT << Mesh.ARRAY_FORMAT_CUSTOM1_SHIFT)
 		var mesh := ArrayMesh.new()
-		mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+		mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays, [], {}, flags)
 		return mesh
+
+
+## The cold wave's wall: an open cylinder of radius 1 standing on the ground.
+static func _shock_mesh() -> Mesh:
+	if _kept.has("shock_mesh"):
+		return _kept["shock_mesh"]
+	var cylinder := CylinderMesh.new()
+	cylinder.top_radius = 1.0
+	cylinder.bottom_radius = 1.0
+	cylinder.height = 1.8
+	cylinder.radial_segments = 48
+	cylinder.rings = 1
+	cylinder.cap_top = false
+	cylinder.cap_bottom = false
+	var arrays := cylinder.get_mesh_arrays()
+	var points: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+	for i in points.size():
+		points[i].y += 0.9
+	arrays[Mesh.ARRAY_VERTEX] = points
+	var mesh := ArrayMesh.new()
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	_kept["shock_mesh"] = mesh
+	return mesh
 
 
 # ------------------------------------------------------------------ pieces
@@ -593,6 +796,34 @@ func _ice_node(mesh: Mesh, glow: float) -> MeshInstance3D:
 	add_child(node)
 	node.set_instance_shader_parameter("glow", glow)
 	return node
+
+
+## A soft cold glow (the heart of a crystal: with no bloom at low, the light
+## has to be drawn).
+func _glow_node(size: float, colour: Color) -> MeshInstance3D:
+	var node := MeshInstance3D.new()
+	var quad := QuadMesh.new()
+	quad.size = Vector2(size, size)
+	var material := StandardMaterial3D.new()
+	material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	material.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	material.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
+	material.albedo_texture = SpellEffect.asset(GLOW_TEX)
+	material.albedo_color = colour
+	material.render_priority = 1
+	quad.material = material
+	node.mesh = quad
+	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(node)
+	return node
+
+
+static func _set_glow(node: MeshInstance3D, alpha: float) -> void:
+	if node == null or not is_instance_valid(node):
+		return
+	var material := (node.mesh as QuadMesh).material as StandardMaterial3D
+	material.albedo_color.a = alpha
 
 
 ## The ice material of a mode (ice_body.gdshader), one per process.
@@ -608,59 +839,49 @@ static func _ice_material(mode: int) -> ShaderMaterial:
 	return material
 
 
+## The fragment mesh drawn by particles (ice_body mode 1).
+static func _fragment_draw() -> Mesh:
+	if _kept.has("fragment_draw"):
+		return _kept["fragment_draw"]
+	var draw := fragment_mesh().duplicate() as Mesh
+	draw.surface_set_material(0, _ice_material(1))
+	_kept["fragment_draw"] = draw
+	return draw
+
+
 static func _ground_material() -> ShaderMaterial:
 	if _kept.has("ground"):
 		return _kept["ground"]
 	var material := ShaderMaterial.new()
 	material.shader = GROUND_SHADER
 	material.set_shader_parameter("noise", SpellEffect.asset(NOISE))
+	material.set_shader_parameter("cells_tex", SpellEffect.asset(CELLS_TEX))
 	material.set_shader_parameter("spread", SPREAD)
 	_kept["ground"] = material
 	return material
 
 
-## A burst of `amount` shards (ice_shard_particles.gdshader drawing ice
-## chips), one shot.
-static func _shard_emitter(amount: int, life: float) -> GPUParticles3D:
-	var shards := GPUParticles3D.new()
-	shards.name = "Shards"
-	shards.amount = amount
-	shards.lifetime = life
-	shards.one_shot = true
-	shards.explosiveness = 0.95
-	shards.local_coords = false
-	shards.fixed_fps = 0
-	shards.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	shards.visibility_aabb = AABB(Vector3(-14, -6, -14), Vector3(28, 14, 28))
-	var process := ShaderMaterial.new()
-	process.shader = SHARD_PROCESS
-	shards.process_material = process
-	var draw: Mesh = _kept.get("shard_draw")
-	if draw == null:
-		draw = shard_mesh().duplicate() as Mesh
-		draw.surface_set_material(0, _ice_material(1))
-		_kept["shard_draw"] = draw
-	shards.draw_pass_1 = draw
-	return shards
+static func _shock_material() -> ShaderMaterial:
+	if _kept.has("shock"):
+		return _kept["shock"]
+	var material := ShaderMaterial.new()
+	material.shader = SHOCK_SHADER
+	material.set_shader_parameter("noise", SpellEffect.asset(NOISE))
+	_kept["shock"] = material
+	return material
 
 
-static func _smoke_quad(size: float) -> QuadMesh:
-	var key := "smoke|%.2f" % size
+## A quad of freezing fog (frost_fog.gdshader), `size` metres.
+static func _fog_quad(size: float) -> QuadMesh:
+	var key := "fog|%.2f" % size
 	if _kept.has(key):
 		return _kept[key]
-	var material := StandardMaterial3D.new()
-	material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	material.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
-	material.billboard_keep_scale = true
-	material.particles_anim_h_frames = 8
-	material.particles_anim_v_frames = 8
-	material.particles_anim_loop = false
-	material.albedo_texture = SpellEffect.asset(SMOKE_ATLAS)
-	material.vertex_color_use_as_albedo = true
-	material.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_DISABLED
-	material.proximity_fade_enabled = true
-	material.proximity_fade_distance = 0.8
+	var material: ShaderMaterial = _kept.get("fog_material")
+	if material == null:
+		material = ShaderMaterial.new()
+		material.shader = FOG_SHADER
+		material.set_shader_parameter("noise", SpellEffect.asset(NOISE))
+		_kept["fog_material"] = material
 	var quad := QuadMesh.new()
 	quad.size = Vector2(size, size)
 	quad.material = material
@@ -668,16 +889,28 @@ static func _smoke_quad(size: float) -> QuadMesh:
 	return quad
 
 
-static func _glow_quad(size: float) -> QuadMesh:
-	return _additive_quad("glow", GLOW_TEX, size)
+## Fog puffs from a ParticleProcessMaterial, fading in and out.
+func _fog_emitter(amount: int, life: float, size: float) -> GPUParticles3D:
+	var fog := GPUParticles3D.new()
+	fog.amount = amount
+	fog.lifetime = life
+	fog.local_coords = false
+	fog.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	fog.visibility_aabb = AABB(Vector3(-20, -6, -20), Vector3(40, 12, 40))
+	var process := ParticleProcessMaterial.new()
+	process.scale_min = 0.8
+	process.scale_max = 1.25
+	process.angle_min = -180.0
+	process.angle_max = 180.0
+	process.color_ramp = _fade_in_out()
+	fog.process_material = process
+	fog.draw_pass_1 = _fog_quad(size)
+	add_child(fog)
+	return fog
 
 
 static func _star_quad(size: float) -> QuadMesh:
-	return _additive_quad("star", STAR_TEX, size)
-
-
-static func _additive_quad(kind: String, texture: String, size: float) -> QuadMesh:
-	var key := "%s|%.3f" % [kind, size]
+	var key := "star|%.3f" % size
 	if _kept.has(key):
 		return _kept[key]
 	var material := StandardMaterial3D.new()
@@ -685,9 +918,17 @@ static func _additive_quad(kind: String, texture: String, size: float) -> QuadMe
 	material.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
 	material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	material.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
-	material.albedo_texture = SpellEffect.asset(texture)
+	# without it a particle billboard drops the particle's own scale: every
+	# glint drew at the quad's full size
+	material.billboard_keep_scale = true
+	material.albedo_texture = SpellEffect.asset(STAR_TEX)
 	material.vertex_color_use_as_albedo = true
 	material.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_DISABLED
+	# a glint drifting past the lens would fill the screen (the camera is
+	# often inside the blast): gone within a metre, whole from 2.5 m
+	material.distance_fade_mode = BaseMaterial3D.DISTANCE_FADE_PIXEL_ALPHA
+	material.distance_fade_min_distance = 1.0
+	material.distance_fade_max_distance = 2.5
 	var quad := QuadMesh.new()
 	quad.size = Vector2(size, size)
 	quad.material = material

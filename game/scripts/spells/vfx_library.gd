@@ -300,8 +300,6 @@ const SPELLS := {
 			], "length": 0.4, "audio": "spell_frost_grip_cast"},
 			"travel": {"layers": [
 				{"kind": "custom", "fx": "flight", "core": true, "life": 0.0},
-				{"kind": "trail", "core": true, "colour": true,
-					"width": [0.14, 0.5], "span": 0.12, "rise": 0.08, "wander": 0.5, "hot": 0.0, "erosion": 0.97, "noise_scale": 1.3, "opacity": 0.22},
 				{"kind": "light", "colour": true, "energy": 1.5, "range": 4.0, "life": 0.0},
 			], "length": 0.0, "audio": "spell_frost_grip_travel", "loop_audio": true},
 			"impact": {"layers": [
