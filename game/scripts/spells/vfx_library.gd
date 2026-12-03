@@ -106,46 +106,44 @@ const SPELLS := {
 	# dissolves there, embers curling off it. At the hit a short white flash
 	# throws a spray of embers that arc, bounce on the floor and cool from
 	# white through red to a dull glow, over a wisp of smoke.
+	# Stun Bolt: crimson lightning (ShockFX, lightning the GPU bends into
+	# shape) with the stage's own flash, sparks and light round it. Arcs
+	# crackle round the wand tip as it charges; the bolt is a lance of plasma
+	# with filaments coiling round it, crackles left hanging behind; the hit
+	# discharges into the ground all round the body and burns a Lichtenberg
+	# figure where the charge ran.
 	"stun_bolt": {
 		"colour": Color(1.0, 0.1, 0.08),
 		"curve": 0.04,
 		"stages": {
 			"cast": {"layers": [
-				{"kind": "sprite", "energy_shape": 0, "blend": "add", "core": true, "colour": true,
-					"size": 0.9, "life": 0.16, "fade": "out"},
+				{"kind": "custom", "by": "shock", "fx": "cast", "core": true, "life": 0.4},
 				{"kind": "particles", "embers": true, "core": true, "colour": true, "dir": "aim",
-					"amount": 26, "life": 0.7, "speed": [2.0, 7.0], "size": [0.007, 0.02], "spread": 35.0,
-					"gravity": 7.0, "drag": 2.5, "floor": true},
-				{"kind": "flipbook", "atlas": "vfx_wand_flash", "blend": "add", "optional": true, "colour": true,
-					"size": 0.7, "life": 0.18, "fit": true, "roll": true, "grow": [0.6, 1.2]},
-				{"kind": "light", "colour": true, "energy": 1.4, "range": 2.5, "life": 0.18},
-			], "length": 0.3, "audio": "spell_stun_bolt_cast"},
+					"amount": 22, "life": 0.6, "speed": [2.0, 7.0], "size": [0.007, 0.018], "spread": 35.0,
+					"gravity": 7.0, "drag": 2.5, "floor": true, "delay": 0.2},
+				{"kind": "light", "colour": true, "energy": 1.6, "range": 3.0, "life": 0.34},
+			], "length": 0.4, "audio": "spell_stun_bolt_cast"},
 			"travel": {"layers": [
-				{"kind": "flipbook", "atlas": "vfx_flight_orb", "blend": "add", "core": true,
-					"size": 0.95, "life": 0.0, "loop": true, "roll": true},
-				{"kind": "trail", "core": true, "colour": true,
-					"width": [0.3, 0.85], "span": 0.2, "rise": 0.3, "wander": 1.2, "hot": 0.25, "erosion": 0.95, "noise_scale": 0.9, "opacity": 0.75},
+				{"kind": "custom", "by": "shock", "fx": "flight", "core": true, "life": 0.0},
 				{"kind": "particles", "embers": true, "core": true, "colour": true, "continuous": true,
-					"amount": 70, "life": 0.9, "speed": [0.2, 1.4], "size": [0.006, 0.018], "spread": 180.0,
+					"amount": 40, "life": 0.7, "speed": [0.2, 1.4], "size": [0.006, 0.016], "spread": 180.0,
 					"gravity": 2.5, "drag": 1.2, "turbulence": 5.0, "radius": 0.12, "energy": 0.9},
+				{"kind": "light", "colour": true, "energy": 2.0, "range": 4.5, "life": 0.0},
 			], "length": 0.0, "audio": "spell_stun_bolt_travel", "loop_audio": true},
 			"impact": {"layers": [
+				{"kind": "custom", "by": "shock", "fx": "impact", "core": true, "life": 2.5},
 				{"kind": "sprite", "energy_shape": 0, "blend": "add", "core": true, "colour": "accent",
-					"size": 1.1, "life": 0.08, "fade": "out"},
+					"size": 1.2, "life": 0.08, "fade": "out"},
 				{"kind": "sprite", "energy_shape": 0, "blend": "add", "core": true, "colour": true,
-					"size": 1.8, "life": 0.14, "fade": "out", "opacity": 0.7},
+					"size": 2.2, "life": 0.16, "fade": "out", "opacity": 0.75},
 				{"kind": "particles", "embers": true, "core": true, "colour": true, "dir": "back", "lift": 0.25,
-					"amount": 110, "life": 1.4, "speed": [1.8, 7.0], "size": [0.009, 0.028], "spread": 70.0,
+					"amount": 90, "life": 1.3, "speed": [1.8, 7.0], "size": [0.009, 0.026], "spread": 70.0,
 					"gravity": 9.0, "drag": 1.4, "floor": true, "bounce": 0.35, "radius": 0.1},
 				{"kind": "particles", "embers": true, "optional": true, "colour": true, "dir": "up",
-					"amount": 36, "life": 1.8, "speed": [0.4, 2.0], "size": [0.008, 0.022], "spread": 180.0,
+					"amount": 30, "life": 1.6, "speed": [0.4, 2.0], "size": [0.008, 0.02], "spread": 180.0,
 					"gravity": 1.2, "drag": 1.6, "turbulence": 4.0, "radius": 0.2, "energy": 0.8},
-				{"kind": "flipbook", "atlas": "vfx_smoke_puff", "blend": "alpha", "optional": true,
-					"size": 1.4, "life": 0.9, "fit": true, "roll": true, "opacity": 0.28, "grow": [0.7, 1.3]},
-				{"kind": "arc", "optional": true, "colour": true,
-					"amount": 3, "length": [0.3, 0.7], "width": 0.24, "core_px": 1.6, "glow": 0.7, "life": 0.2, "strike_hz": 24.0},
-				{"kind": "light", "colour": true, "energy": 2.2, "range": 4.0, "life": 0.16},
-			], "length": 1.8, "audio": "spell_stun_bolt_impact"},
+				{"kind": "light", "core": true, "colour": true, "energy": 3.0, "range": 6.0, "life": 0.3, "flicker": true},
+			], "length": 2.5, "audio": "spell_stun_bolt_impact"},
 			# While stunned the leftover charge drips off the body as the same
 			# sparks the hit threw, falling from the shoulders to the ground
 			# (StatusFX keeps it on the body for as long as the stun lasts).

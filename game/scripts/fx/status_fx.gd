@@ -68,6 +68,9 @@ const SKIN_SHADER := preload("res://assets/shaders/status_skin.gdshader")
 ## A frozen body's ice (the body seen bent through it), its own shader: it
 ## reads the screen, which the other skins need not pay for.
 const ICE_SKIN_SHADER := preload("res://assets/shaders/status_ice.gdshader")
+## A stunned body's skin: the charge crawling over it (its own shader, light
+## added on the body).
+const SHOCK_SKIN_SHADER := preload("res://assets/shaders/status_shock.gdshader")
 ## Veins of light open in the ice this long into a freeze (Frost Grip's runs
 ## 1.6 s at its first level), just before it would break.
 const THAW_CRACK_AT := 1.15
@@ -123,6 +126,12 @@ var _splats: Array = []
 var _cold: ShaderMaterial = null
 ## This body's ice shell (its own copy: it climbs the body as it forms).
 var _ice: ShaderMaterial = null
+## This body's charge (its own copy: it flares as the body discharges) and
+## the time to its next discharge into the ground.
+var _shock: ShaderMaterial = null
+var _discharge_wait := 0.0
+## The arcs crawling over it while it is stunned.
+var _crawl: LightningBolts = null
 ## Statuses that began while the bolt bringing them is still drawn in the air
 ## (CombatView.bolt_incoming: the server resolves a hit as the bolt leaves):
 ## drawn when it lands, at most HOLD_MAX later. -1: none held.
@@ -235,7 +244,7 @@ func _apply(status: int) -> void:
 			_begin(int(bit))
 	_refresh_overlay()
 	_refresh_pace()
-	set_process(bits & (STATUS_BURN | STATUS_BLEED) != 0 or _held >= 0)
+	set_process(bits & (STATUS_BURN | STATUS_BLEED | STATUS_STUN) != 0 or _held >= 0)
 
 func _exit_tree() -> void:
 	_stop_burn_audio()
@@ -260,11 +269,30 @@ func _process(delta: float) -> void:
 		var audio := _audio()
 		if audio != null:
 			audio.call("move_loop", BURN_SOUND, self, global_position)
+	if bits & STATUS_STUN and _shock != null:
+		_discharge_wait -= delta
+		if _discharge_wait <= 0.0:
+			_discharge_wait = randf_range(0.22, 0.45)
+			_discharge()
 	if bits & STATUS_BLEED:
 		_spurt_wait -= delta
 		if _spurt_wait <= 0.0:
 			_spurt_wait = randf_range(0.8, 1.4)
 			_spurt()
+
+## The stunned body lets some charge go into the ground: a short bolt from
+## its chest or shoulders to the ground by its feet, and its skin flares.
+func _discharge() -> void:
+	if not is_inside_tree() or _is_dead():
+		return
+	var feet := body.global_position
+	var off := Vector3(randf_range(-1.0, 1.0), 0.0, randf_range(-1.0, 1.0)).normalized() * _radius * 0.45
+	var from := feet + off + Vector3.UP * _head * randf_range(0.35, 0.8)
+	ShockFX.discharge(body.get_parent(), from, feet.y, _radius)
+	ShockFX.crawl(_crawl, feet, _radius, _head, 2 if _radius < 0.8 else 3)
+	var shock := _shock
+	shock.set_shader_parameter("burst", 1.0)
+	create_tween().tween_method(func(v: float) -> void: shock.set_shader_parameter("burst", v), 1.0, 0.0, 0.16)
 
 func _audio() -> Node:
 	return get_node_or_null("/root/AudioManager")
@@ -276,6 +304,10 @@ func _begin(bit: int) -> void:
 		STATUS_STUN:
 			_stars = _make_dizzy()
 			_parts[bit] = _stars
+			_shock = _material("shock").duplicate() as ShaderMaterial
+			_discharge_wait = 0.08
+			_crawl = LightningBolts.make(self, ShockFX.CRIMSON)
+			_crawl.keep = true
 			_world_parts[bit] = SkillFX.spawn_stage(body.get_parent(), STUN_SPELL, "sustain",
 				body.global_position + Vector3.UP * (_head + 0.1), Vector3.UP, null,
 				{"follow_target": body, "duration": STUN_SPARKS_SECONDS, "floor_y": body.global_position.y})
@@ -322,6 +354,10 @@ func _end(bit: int) -> void:
 	match bit:
 		STATUS_STUN:
 			_stars = null
+			_shock = null
+			if is_instance_valid(_crawl):
+				_crawl.release(0.05)
+			_crawl = null
 		STATUS_BURN:
 			_firelight = null
 			_stop_burn_audio()
@@ -352,6 +388,8 @@ func _refresh_overlay() -> void:
 		wanted = _ice if _ice != null else _material("ice")
 	elif bits & STATUS_BURN:
 		wanted = _material("burn")
+	elif bits & STATUS_STUN and _shock != null:
+		wanted = _shock
 	elif bits & STATUS_SLOW:
 		# rime climbs a third of this body's height (a spider is not a troll)
 		if _cold == null:
@@ -754,6 +792,12 @@ func _shatter() -> void:
 static func _material(kind: String) -> Material:
 	if _materials.has(kind):
 		return _materials[kind]
+	if kind == "shock":
+		var shock := ShaderMaterial.new()
+		shock.shader = SHOCK_SKIN_SHADER
+		shock.set_shader_parameter("noise", SpellEffect.asset(NOISE_TEX))
+		_materials[kind] = shock
+		return shock
 	if kind == "ice":
 		var ice := ShaderMaterial.new()
 		ice.shader = ICE_SKIN_SHADER

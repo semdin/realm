@@ -331,6 +331,11 @@ func bolt_incoming(feet: Vector3) -> bool:
 		if not bolt.has("then"):
 			continue
 		var at: Vector3 = bolt.get("end_at", Vector3.ZERO)
+		# a bolt landed on a body goes where that body is now (a hit carries no
+		# point of its own: the stun showed before the bolt reached the body)
+		var target := int(bolt.get("end_target", 0))
+		if target != 0 and drawn.has(target):
+			at = drawn[target]
 		var reach := maxf(float(spell(String(bolt["spell"])).get("radius", 0.0)), 1.5) + 1.0
 		if Vector2(feet.x - at.x, feet.z - at.z).length() <= reach:
 			return true

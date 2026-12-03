@@ -156,8 +156,10 @@ func _build_layer(layer: Dictionary, colour: Color) -> Node3D:
 		"light":
 			return _build_light(layer, colour)
 		"custom":
-			# a stage part built by a script of its own (FrostFX: ice as
-			# solids), which keeps its own time
+			# a stage part built by a script of its own, which keeps its own
+			# time: `by` names it (FrostFX: ice as solids, ShockFX: lightning)
+			if String(layer.get("by", "frost")) == "shock":
+				return ShockFX.make(self, layer)
 			return FrostFX.make(self, layer)
 	return null
 
@@ -681,7 +683,9 @@ func _tick_layer(entry: Dictionary, delta: float) -> void:
 		"trail":
 			_update_trail(node as MeshInstance3D, layer, delta)
 		"light":
-			(node as OmniLight3D).light_energy = float(node.get_meta("peak_energy", 2.0)) * fade
+			# `flicker`: a discharge's light never holds still
+			var waver := randf_range(0.55, 1.0) if bool(layer.get("flicker", false)) else 1.0
+			(node as OmniLight3D).light_energy = float(node.get_meta("peak_energy", 2.0)) * fade * waver
 
 ## The atlas cell a flipbook shows at `age`: it walks the sheet from the layer's
 ## start frame (in steps of `frame_step` cells, the low preset's coarser
