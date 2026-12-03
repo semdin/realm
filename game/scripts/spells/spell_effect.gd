@@ -155,6 +155,10 @@ func _build_layer(layer: Dictionary, colour: Color) -> Node3D:
 			return _build_trail(layer, colour)
 		"light":
 			return _build_light(layer, colour)
+		"custom":
+			# a stage part built by a script of its own (FrostFX: ice as
+			# solids), which keeps its own time
+			return FrostFX.make(self, layer)
 	return null
 
 func _layer_colour(layer: Dictionary, colour: Color) -> Color:
@@ -780,6 +784,9 @@ func retire_travel() -> void:
 				ribbon.set_shader_parameter("strike_hz", 0.0)
 			"particles":
 				(node as GPUParticles3D).emitting = false
+			"custom":
+				if node.has_method("retire"):
+					node.call("retire")
 			"flipbook", "sprite":
 				# the bolt's heart is spent on impact: only the wake fades out
 				(node as Node3D).visible = false

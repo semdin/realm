@@ -167,7 +167,7 @@ func show_event(event: Dictionary) -> void:
 			event = _named_blow(event)
 			event["ability"] = ability
 			if _land(attacker, String(event["spell"]), Vector3.ZERO, int(event["target"]),
-					func(dir: Vector3): _hit(event, dir)):
+					func(dir: Vector3): _hit(event, dir), _delivery(String(event["spell"])) == "projectile_aoe"):
 				return
 			# A creature's plain blow: its strike plays now and the victim
 			# takes the blow at the strike's contact (CreatureView.STRIKE_LEAD),
@@ -302,8 +302,16 @@ func _launch(caster: int, spell_id: String, from: Vector3, dir: Vector3) -> void
 ## release, before the drawn bolt has crossed the gap, so the bolt finishes
 ## its flight there and `then` (the impact, the number) plays when it arrives,
 ## given the bolt's last direction. False when no such bolt is in the air (a
-## cone, or one already gone).
-func _land(caster: int, spell_id: String, at: Vector3, target: int, then: Callable) -> bool:
+## cone, or one already gone). A blast's victims (`victim`: the hits of an
+## area spell, which come with its burst) wait on the same bolt as the burst
+## and play with it, so no number or flinch shows before the bolt arrives.
+func _land(caster: int, spell_id: String, at: Vector3, target: int, then: Callable, victim := false) -> bool:
+	if victim:
+		for bolt: Dictionary in _bolts:
+			if int(bolt["caster"]) == caster and String(bolt["spell"]) == spell_id:
+				(bolt.get_or_add("after", []) as Array).append(then)
+				return true
+		return false
 	for bolt: Dictionary in _bolts:
 		if int(bolt["caster"]) == caster and String(bolt["spell"]) == spell_id and not bolt.has("then"):
 			bolt["then"] = then
@@ -311,6 +319,20 @@ func _land(caster: int, spell_id: String, at: Vector3, target: int, then: Callab
 			bolt["end_target"] = target
 			# However far it still has to go, it gets there within LAND_SECONDS.
 			bolt["left"] = maxf(float(bolt["left"]), LAND_SECONDS)
+			return true
+	return false
+
+## Whether a bolt the server has already landed is still drawn on its way to
+## `feet`: into its blast (an area spell), else to within reach of where it
+## lands. A status that hit put on a body waits for the drawn impact
+## (StatusFX), instead of the body freezing before the crystal reaches it.
+func bolt_incoming(feet: Vector3) -> bool:
+	for bolt: Dictionary in _bolts:
+		if not bolt.has("then"):
+			continue
+		var at: Vector3 = bolt.get("end_at", Vector3.ZERO)
+		var reach := maxf(float(spell(String(bolt["spell"])).get("radius", 0.0)), 1.5) + 1.0
+		if Vector2(feet.x - at.x, feet.z - at.z).length() <= reach:
 			return true
 	return false
 
@@ -322,8 +344,11 @@ func _end_bolt(index: int) -> void:
 	var effect: Variant = bolt["effect"]
 	if is_instance_valid(effect):
 		(effect as SpellEffect).retire_travel()
+	var dir := (bolt["velocity"] as Vector3).normalized()
 	if bolt.has("then"):
-		(bolt["then"] as Callable).call((bolt["velocity"] as Vector3).normalized())
+		(bolt["then"] as Callable).call(dir)
+	for after: Callable in bolt.get("after", []):
+		after.call(dir)
 	(bolt["node"] as Node).queue_free()
 
 ## An area spell bursts on the spot, its ground ring on the floor under it,
@@ -562,6 +587,11 @@ func _house(caster: int) -> String:
 
 ## The ground under `at`, looking from `above` metres over it (a body
 ## standing there counts with its feet), or SpellEffect.NO_FLOOR.
+## The floor under a point, for effects that stand things on the ground (a
+## Frost Grip blast's spikes); NO_FLOOR when there is none.
+func floor_at(at: Vector3) -> float:
+	return _floor_under(at, 1.5)
+
 func _floor_under(at: Vector3, above := 0.5) -> float:
 	if session == null:
 		return SpellEffect.NO_FLOOR

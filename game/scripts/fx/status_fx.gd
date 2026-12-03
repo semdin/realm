@@ -9,8 +9,10 @@ class_name StatusFX
 ##            chasing round a thin wobbling ring, with a dust of motes that
 ##            twinkle in and out (dizzy_orbit.gdshader, on the GPU), and red
 ##            sparks dripping off the body
-##   freeze   a clear ice shell over the body, ice shards at its feet, cold mist
-##            rolling off it, the pose held; the ice bursts when it thaws
+##   freeze   ice climbing the body from its feet into a clear shell (a shine
+##            sweeping up it once formed), faceted crystals growing at its
+##            feet (FrostFX), cold mist rolling off it, the pose held; it
+##            bursts into tumbling shards and frost dust when it thaws
 ##   slow     rime creeping up from the feet, frost motes and a cold mist, the
 ##            animation at the slowed pace
 ##   bleed    wet stains on the body, drops, a spurt now and then, and a
@@ -64,7 +66,6 @@ const SMOKE_ATLAS := "res://assets/vfx/atlases/smoke_puff_8x8_1k.png"
 const NOISE_TEX := "res://assets/vfx/tex/noise_erosion_512.png"
 const SKIN_SHADER := preload("res://assets/shaders/status_skin.gdshader")
 const DIZZY_SHADER := preload("res://assets/shaders/dizzy_orbit.gdshader")
-const ICE_SHADER := preload("res://assets/shaders/ice_crystal.gdshader")
 const BLOOD_SHADER := preload("res://assets/shaders/blood_splat.gdshader")
 const SPARK_SHADER := preload("res://assets/shaders/ember_spark.gdshader")
 ## The stun's dizziness: comets round the ring, motes per comet, loose dust.
@@ -114,6 +115,14 @@ var _burn_audio := false
 var _spurt_wait := 0.0
 var _splats: Array = []
 var _cold: ShaderMaterial = null
+## This body's ice shell (its own copy: it climbs the body as it forms).
+var _ice: ShaderMaterial = null
+## Statuses that began while the bolt bringing them is still drawn in the air
+## (CombatView.bolt_incoming: the server resolves a hit as the bolt leaves):
+## drawn when it lands, at most HOLD_MAX later. -1: none held.
+const HOLD_MAX := 0.8
+var _held := -1
+var _held_for := 0.0
 
 ## Load the status looks' own pictures ahead of them: the first stun, freeze or
 ## burn on a body read them from disk on that frame.
@@ -137,7 +146,27 @@ static func update(target: Node3D, status: int) -> void:
 		fx.name = "StatusFX"
 		fx.body = target
 		target.add_child(fx)
-	fx._apply(status)
+	fx._receive(status)
+
+## A new status from the server. One that begins while a bolt is still drawn
+## on its way here waits for the bolt (a body froze before the Frost Grip
+## crystal reached it); one that ends goes at once.
+func _receive(status: int) -> void:
+	if status & ~bits != 0 and _bolt_incoming():
+		_held = status
+		_held_for = 0.0
+		_apply(status & bits)
+		set_process(true)
+		return
+	_held = -1
+	_apply(status)
+
+func _bolt_incoming() -> bool:
+	if not is_inside_tree():
+		return false
+	var scene := get_tree().current_scene
+	var combat: Variant = scene.get("combat") if scene != null else null
+	return combat is Node and is_instance_valid(combat) and (combat as Node).has_method("bolt_incoming") 		and bool((combat as Node).call("bolt_incoming", body.global_position))
 
 func _ready() -> void:
 	_measure()
@@ -200,7 +229,7 @@ func _apply(status: int) -> void:
 			_begin(int(bit))
 	_refresh_overlay()
 	_refresh_pace()
-	set_process(bits & (STATUS_BURN | STATUS_BLEED) != 0)
+	set_process(bits & (STATUS_BURN | STATUS_BLEED) != 0 or _held >= 0)
 
 func _exit_tree() -> void:
 	_stop_burn_audio()
@@ -212,6 +241,12 @@ func _exit_tree() -> void:
 
 func _process(delta: float) -> void:
 	_t += delta
+	if _held >= 0:
+		_held_for += delta
+		if _held_for >= HOLD_MAX or not _bolt_incoming():
+			var status := _held
+			_held = -1
+			_apply(status)
 	if _firelight != null and is_instance_valid(_firelight):
 		# firelight never holds still
 		_firelight.light_energy = 1.5 + sin(_t * 23.0) * 0.25 + sin(_t * 9.7) * 0.3 + randf() * 0.25
@@ -239,6 +274,14 @@ func _begin(bit: int) -> void:
 				body.global_position + Vector3.UP * (_head + 0.1), Vector3.UP, null,
 				{"follow_target": body, "duration": STUN_SPARKS_SECONDS, "floor_y": body.global_position.y})
 		STATUS_FREEZE:
+			_ice = _material("ice").duplicate() as ShaderMaterial
+			var ice := _ice
+			var top := _head + 0.4
+			ice.set_shader_parameter("ice_cover", -0.2)
+			ice.set_shader_parameter("ice_sweep", -10.0)
+			var tween := create_tween()
+			tween.tween_method(func(v: float) -> void: ice.set_shader_parameter("ice_cover", v), -0.2, top, 0.24) 				.set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_QUAD)
+			tween.tween_method(func(v: float) -> void: ice.set_shader_parameter("ice_sweep", v), -0.3, top, 0.42)
 			_parts[bit] = _holder("Freeze", [_make_crystals(), _make_mist(Color(0.82, 0.93, 1.0, 0.32), -0.25, 5)])
 		STATUS_SLOW:
 			_parts[bit] = _holder("Slow", [_make_motes(Color(0.7, 0.9, 1.0, 0.9), -1.2, 10, 1.1, 0.09),
@@ -277,6 +320,7 @@ func _end(bit: int) -> void:
 			if is_inside_tree() and not _is_dead():
 				_smoke_out()
 		STATUS_FREEZE:
+			_ice = null
 			if is_inside_tree() and not _is_dead():
 				_shatter()
 		STATUS_KNOCKED:
@@ -297,7 +341,7 @@ func _is_dead() -> bool:
 func _refresh_overlay() -> void:
 	var wanted: Material = null
 	if bits & STATUS_FREEZE:
-		wanted = _material("ice")
+		wanted = _ice if _ice != null else _material("ice")
 	elif bits & STATUS_BURN:
 		wanted = _material("burn")
 	elif bits & STATUS_SLOW:
@@ -615,32 +659,13 @@ func _fade_dizzy(ring: GPUParticles3D, to: float, seconds: float) -> Tween:
 		float(process.get_shader_parameter("strength")), to, seconds)
 	return tween
 
-## Ice shards grown up round the feet (ice_crystal.gdshader: clear blue ice
-## clouded by frost and cracks, a cold rim): a ring of slim ones leaning out
-## and a few small ones between, each its own size and lean.
+## Faceted ice crystals grown up round the feet, one after another
+## (FrostFX.crystal_ring: the same ice as Frost Grip's spikes).
 func _make_crystals() -> Node3D:
 	var holder := Node3D.new()
 	holder.name = "IceCrystals"
 	add_child(holder)
-	var grow := clampf(_head / 1.9, 0.8, 2.0)
-	var count := 11
-	for i in range(count):
-		var small := i % 3 == 2
-		var spike := MeshInstance3D.new()
-		var prism := PrismMesh.new()
-		var h := (randf_range(0.18, 0.32) if small else randf_range(0.38, 0.72)) * grow
-		var w := (randf_range(0.07, 0.11) if small else randf_range(0.11, 0.17)) * grow
-		prism.size = Vector3(w, h, w * randf_range(0.7, 0.95))
-		prism.material = _material("ice_shard")
-		spike.mesh = prism
-		spike.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		var a := TAU * float(i) / float(count) + randf_range(-0.2, 0.2)
-		var r := _radius * (randf_range(0.95, 1.2) if small else randf_range(0.7, 0.95))
-		spike.position = Vector3(cos(a) * r, h * 0.36, sin(a) * r)
-		# Leaning out from the body, each its own way.
-		var lean := randf_range(0.25, 0.55)
-		spike.rotation = Vector3(sin(a) * lean, randf_range(0.0, TAU), -cos(a) * lean)
-		holder.add_child(spike)
+	FrostFX.crystal_ring(holder, _radius, _head)
 	return holder
 
 func _make_drops() -> CPUParticles3D:
@@ -710,24 +735,10 @@ func _dust(scale: float) -> void:
 		{"atlas": "smoke_puff_8x8_1k", "size": size * 1.2, "flat": true, "height": 0.06, "fps": 28.0, "tint": Color(0.5, 0.44, 0.36), "opacity": 0.4},
 	], {"life": 1.2, "name": "ThrowDust"})
 
-## The ice bursts when the freeze ends.
+## The ice bursts when the freeze ends: shards tumbling to the ground, frost
+## dust, the cracking sound (FrostFX.shatter).
 func _shatter() -> void:
-	var burst := _particles(_material("crystal"), 16, 0.6, 0.14)
-	remove_child(burst)
-	body.get_parent().add_child(burst)
-	burst.global_position = body.global_position + Vector3.UP * (_head * 0.5)
-	burst.one_shot = true
-	burst.explosiveness = 1.0
-	burst.emission_shape = CPUParticles3D.EMISSION_SHAPE_SPHERE
-	burst.emission_sphere_radius = _radius * 0.7
-	burst.direction = Vector3.UP
-	burst.spread = 180.0
-	burst.initial_velocity_min = 2.5
-	burst.initial_velocity_max = 5.0
-	burst.gravity = Vector3(0, -14.0, 0)
-	burst.color = Color(0.8, 0.95, 1.0, 1.0)
-	burst.emitting = true
-	burst.finished.connect(burst.queue_free)
+	FrostFX.shatter(body.get_parent(), body.global_position, _radius, _head)
 
 # ------------------------------------------------------------------ materials
 
@@ -775,12 +786,6 @@ static func _material(kind: String) -> Material:
 		splat.set_shader_parameter("noise", SpellEffect.asset(NOISE_TEX))
 		_materials[kind] = splat
 		return splat
-	if kind == "ice_shard":
-		var shard := ShaderMaterial.new()
-		shard.shader = ICE_SHADER
-		shard.set_shader_parameter("noise", SpellEffect.asset(NOISE_TEX))
-		_materials[kind] = shard
-		return shard
 	if kind == "flame":
 		var flame := ShaderMaterial.new()
 		flame.shader = FLAME_SHADER
@@ -802,14 +807,6 @@ static func _material(kind: String) -> Material:
 			mat.albedo_texture = SpellEffect.asset(SMOKE_ATLAS)
 			mat.vertex_color_use_as_albedo = true
 			mat.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_DISABLED
-		"crystal":
-			mat.albedo_color = Color(0.7, 0.92, 1.0, 0.7)
-			mat.emission_enabled = true
-			mat.emission = Color(0.45, 0.75, 1.0)
-			mat.emission_energy_multiplier = 1.1
-			mat.roughness = 0.05
-			mat.metallic_specular = 1.0
-			mat.vertex_color_use_as_albedo = false
 		"mote", "drop":
 			mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 			mat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD if kind != "drop" else BaseMaterial3D.BLEND_MODE_MIX

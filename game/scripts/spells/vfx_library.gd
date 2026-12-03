@@ -13,6 +13,8 @@ class_name VFXLibrary
 ##   trail    : wisps dropped in the world behind the followed body
 ##   arc      : jagged electric arcs re-struck several times a second
 ##   light    : a dynamic light with a curve
+##   custom   : a part built by a script of its own (`fx`: FrostFX's cast,
+##              flight or nova), which keeps its own time and quality
 ##
 ## Layer keys
 ##   core     : carries the gameplay information; never dropped by a variant
@@ -281,35 +283,33 @@ const SPELLS := {
 	# A spinning ice crystal that bursts into a frost nova. The impact clip
 	# starts at its peak; the flash, spark spray and ground ring give the
 	# burst its punch on the hit frame.
+	# Frost Grip: ice as solids (FrostFX), the stage's own flash, light and
+	# trail round it. A crystal grows on the wand tip; the bolt is a long
+	# faceted crystal spinning down the aim with chips wheeling round it and
+	# cold vapour and a frost trail behind; the blast lays rime over the ground
+	# to the exact radius, bursts spikes up out of it as its front passes,
+	# flings shards and rolls freezing mist out over the ground.
 	"frost_grip": {
 		"colour": Color(0.62, 0.9, 1.0),
 		"stages": {
 			"cast": {"layers": [
-				{"kind": "flipbook", "atlas": "vfx_wand_flash", "blend": "add", "core": true, "colour": true,
-					"size": 1.4, "life": 0.3, "fit": true, "roll": true, "grow": [0.6, 1.4]},
-				{"kind": "particles", "tex": "vfx_star_flare", "blend": "add", "colour": true, "optional": true,
-					"amount": 14, "life": 0.35, "speed": 1.6, "size": 0.07, "spread": 180.0, "gravity": -1.0},
-				{"kind": "light", "colour": true, "energy": 2.6, "range": 4.5, "life": 0.35},
+				{"kind": "custom", "fx": "cast", "core": true, "life": 0.4},
+				{"kind": "flipbook", "atlas": "vfx_wand_flash", "blend": "add", "optional": true, "colour": true,
+					"size": 0.8, "life": 0.22, "delay": 0.2, "fit": true, "roll": true, "grow": [0.5, 1.2]},
+				{"kind": "light", "colour": true, "energy": 1.8, "range": 3.5, "life": 0.4},
 			], "length": 0.4, "audio": "spell_frost_grip_cast"},
 			"travel": {"layers": [
-				{"kind": "flipbook", "atlas": "vfx_frost_grip_orb", "blend": "add", "core": true,
-					"size": 1.9, "life": 0.0, "loop": true},
-				{"kind": "ribbon", "tex": "vfx_energy_streak", "blend": "add", "core": true, "colour": true,
-					"width": 0.35, "length": 4.0, "life": 0.0},
-				{"kind": "particles", "tex": "vfx_star_flare", "blend": "add", "colour": true, "optional": true,
-					"amount": 30, "life": 0.45, "speed": 0.6, "size": 0.06, "spread": 180.0, "gravity": -1.2, "continuous": true},
+				{"kind": "custom", "fx": "flight", "core": true, "life": 0.0},
+				{"kind": "trail", "core": true, "colour": true,
+					"width": [0.14, 0.5], "span": 0.12, "rise": 0.08, "wander": 0.5, "hot": 0.0, "erosion": 0.97, "noise_scale": 1.3, "opacity": 0.22},
+				{"kind": "light", "colour": true, "energy": 1.5, "range": 4.0, "life": 0.0},
 			], "length": 0.0, "audio": "spell_frost_grip_travel", "loop_audio": true},
 			"impact": {"layers": [
-				{"kind": "flipbook", "atlas": "vfx_wand_flash", "blend": "add", "core": true, "colour": true,
-					"forward": -1.5, "size": 4.5, "life": 0.28, "fit": true, "grow": [0.7, 1.6]},
-				{"kind": "flipbook", "atlas": "vfx_burst_frost_grip", "blend": "add", "core": true,
-					"forward": -1.5, "size": 6.5, "life": 1.4, "fit": true},
-				{"kind": "flipbook", "atlas": "vfx_shockwave", "blend": "add", "core": true, "colour": true,
-					"flat": true, "lift": 0.15, "size": 2.0, "life": 0.6, "fit": true},
-				{"kind": "flipbook", "atlas": "vfx_spark_burst", "blend": "add", "colour": true, "optional": true,
-					"forward": -1.5, "size": 3.2, "life": 0.45, "fit": true, "roll": true},
-				{"kind": "light", "colour": true, "energy": 3.5, "range": 9.0, "life": 0.6},
-			], "length": 1.4, "audio": "spell_frost_grip_impact"},
+				{"kind": "custom", "fx": "nova", "core": true, "life": 2.8},
+				{"kind": "flipbook", "atlas": "vfx_wand_flash", "blend": "add", "core": true, "colour": "accent",
+					"size": 2.6, "life": 0.2, "fit": true, "roll": true, "grow": [0.6, 1.3]},
+				{"kind": "light", "core": true, "colour": true, "energy": 4.0, "range": 10.0, "life": 0.55},
+			], "length": 2.8, "audio": "spell_frost_grip_impact"},
 		},
 	},
 	# Starfall: a falling star (violet ring, white-gold core, stardust).
