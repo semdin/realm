@@ -55,6 +55,9 @@ uniform float random_spacing = 0.9;
 // metre and a half of slack) are not placed at all; the draw shader fades
 // them out before.
 uniform float max_dist = 20.0;
+// ... and nearer than this (less the slack) neither: a layer that only takes
+// over beyond another (the far grass) places nothing inside it.
+uniform float min_dist = 0.0;
 // A layer's own seed, so two layers never stack the same pattern.
 uniform uint salt = 0u;
 uniform float macro_tint = 0.89;
@@ -165,7 +168,7 @@ bool place_tuft(uint index_in_cell, vec2 emitter, out mat4 xform, out vec4 colou
 	vec2 local = pos.xz - terrain_origin.xz;
 
 	float dist = length(camera_position.xz - pos.xz);
-	if (dist > max_dist + 1.5) {
+	if (dist > max_dist + 1.5 || dist < min_dist - 1.5) {
 		return false;
 	}
 

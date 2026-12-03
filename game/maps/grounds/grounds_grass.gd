@@ -5,16 +5,21 @@ extends Node3D
 ## and coloured on the GPU from Terrain3D's maps (assets/shaders/
 ## grass_particles.gdshader), drawn with assets/shaders/grass_tuft.gdshader.
 ##
-## Three layers, each a square grid of GPUParticles3D cells that follows the
+## Four layers, each a square grid of GPUParticles3D cells that follows the
 ## camera in whole lattice steps (LAYERS):
 ##   detail   dense, fine blades by the camera, gone by a few metres out;
-##   field    wider tufts out to the reach, widening and flattening into the
+##   field    wider tufts out to its reach, widening and flattening into the
 ##            ground's colour as they go;
-##   flowers  wildflower clumps (white, yellow, violet) in the meadows.
+##   far      a quarter as many, wider tufts taking over in the field's fade
+##            band and going on to the far reach;
+##   flowers  a scatter of wildflower clumps (white, yellow, violet).
 ## Every particle is one tuft at a point of its layer's world lattice, its
 ## randoms hashed from the lattice coordinate, so moving the grid (the GPU
 ## re-places every tuft, no CPU work) never changes a tuft. The fade with
-## distance is the draw shader's, every frame, so nothing steps as you walk.
+## distance is the draw shader's, every frame, so nothing steps as you walk:
+## each tuft ends at a distance of its own, so the cover thins out toward a
+## layer's reach instead of sinking (which read as grass sprouting ahead of
+## you on a broom).
 ## Cells are culled by their own box. No shadows cast (they take the sun's
 ## and the trees'). Bodies walking through part it (`actors`, the nearest
 ## ACTORS within ACTOR_REACH of the camera).
@@ -23,7 +28,8 @@ extends Node3D
 ##
 ## The quality preset sets each layer's reach and spacing (QualityPreset
 ## "grass_reach"/"grass_spacing", "grass_detail_reach"/"grass_detail_spacing",
-## "grass_flower_reach"); a reach of 0 leaves the layer out. Costs measured on
+## "grass_far_reach"/"grass_far_spacing", "grass_flower_reach"); a reach of 0
+## leaves the layer out. Costs measured on
 ## the Intel iGPU (1600x900) are in the preset's comment.
 
 const PROCESS_SHADER := preload("res://assets/shaders/grass_particles.gdshader")
@@ -44,11 +50,12 @@ const TEXTURE_GRASS := {
 	"moor_grass": 0.8,
 	"forest_floor": 0.25,
 }
-## ... and how many wildflowers.
+## ... and how many wildflowers (a scatter, not a carpet: the owner asked for
+## far fewer on 2026-12-03).
 const TEXTURE_FLOWERS := {
-	"grass_meadow": 0.45,
-	"grass_lush": 0.6,
-	"moor_grass": 0.25,
+	"grass_meadow": 0.16,
+	"grass_lush": 0.22,
+	"moor_grass": 0.07,
 }
 ## Bodies that part the grass: at most this many, within this of the camera.
 const ACTORS := 8
@@ -56,27 +63,38 @@ const ACTOR_REACH := 24.0
 const ACTOR_RADIUS := 0.95
 
 ## Each layer: its preset keys, the placing and drawing parameters, its mesh.
+## A layer with "inner" takes over beyond that layer: it places nothing inside
+## it and grows in over the inner layer's fade band as the inner one thins
+## out there (so the grass goes on to the far reach at a quarter of the
+## tufts, each wider).
 const LAYERS := {
 	"detail": {
 		"reach_key": "grass_detail_reach", "spacing_key": "grass_detail_spacing",
 		"salt": 11, "grid": 3, "densities": TEXTURE_GRASS,
 		"place": {"height_min": 0.26, "height_max": 0.5, "width_scale": 1.0},
-		"draw": {"fade_start": 0.6, "fade_noise": 2.0, "widen": 0.25, "widen_from": 3.0, "flatten": 0.2},
+		"draw": {"fade_start": 0.5, "shrink": 0.25, "widen": 0.25, "widen_from": 3.0, "flatten": 0.2},
 		"mesh": {"blades": 10, "spread": 0.2, "wide": [0.016, 0.026], "tall": [0.55, 1.0], "seed": 9311},
 	},
 	"field": {
 		"reach_key": "grass_reach", "spacing_key": "grass_spacing",
 		"salt": 23, "grid": 0, "densities": TEXTURE_GRASS,
 		"place": {"height_min": 0.3, "height_max": 0.58, "width_scale": 1.0},
-		"draw": {"fade_start": 0.55, "fade_noise": 3.5, "widen": 1.1, "widen_from": 5.0, "flatten": 0.7},
+		"draw": {"fade_start": 0.55, "shrink": 0.2, "widen": 1.1, "widen_from": 5.0, "flatten": 0.7},
 		"mesh": {"blades": 9, "spread": 0.3, "wide": [0.03, 0.045], "tall": [0.55, 1.0], "seed": 7041},
+	},
+	"far": {
+		"reach_key": "grass_far_reach", "spacing_key": "grass_far_spacing", "inner": "field",
+		"salt": 41, "grid": 5, "densities": TEXTURE_GRASS,
+		"place": {"height_min": 0.32, "height_max": 0.58, "width_scale": 1.0},
+		"draw": {"fade_start": 0.6, "shrink": 0.25, "widen": 0.8, "flatten": 0.75},
+		"mesh": {"blades": 14, "spread": 0.55, "wide": [0.055, 0.085], "tall": [0.55, 1.0], "seed": 4417},
 	},
 	"flowers": {
 		"reach_key": "grass_flower_reach", "spacing": 1.0,
 		"salt": 37, "grid": 3, "densities": TEXTURE_FLOWERS,
 		"place": {"height_min": 0.34, "height_max": 0.56, "width_scale": 1.0, "random_spacing": 1.7,
-			"patch_low": 0.5, "patch_high": 0.68, "patch_bias": 0.0, "patch_scale": 0.06},
-		"draw": {"fade_start": 0.6, "fade_noise": 2.0, "widen": 0.5, "widen_from": 4.0, "flatten": 0.15, "flowers": true},
+			"patch_low": 0.55, "patch_high": 0.72, "patch_bias": 0.0, "patch_scale": 0.06},
+		"draw": {"fade_start": 0.55, "shrink": 0.2, "widen": 0.5, "widen_from": 4.0, "flatten": 0.15, "flowers": true},
 		"mesh": {"flowers": 3, "seed": 5127},
 	},
 }
@@ -200,17 +218,25 @@ func apply_quality(preset: Dictionary) -> void:
 		var spec: Dictionary = LAYERS[layer_name]
 		var reach := float(preset.get(spec["reach_key"], 0.0))
 		var spacing := float(spec["spacing"]) if spec.has("spacing") else float(preset.get(spec["spacing_key"], 0.4))
+		# a layer beyond another: the inner one's fade band (none: from the camera)
+		var inner := Vector2.ZERO
+		if spec.has("inner"):
+			var inner_spec: Dictionary = LAYERS[spec["inner"]]
+			var inner_reach := float(preset.get(inner_spec["reach_key"], 0.0))
+			if inner_reach >= reach:
+				reach = 0.0
+			inner = Vector2(inner_reach * float(inner_spec["draw"]["fade_start"]), inner_reach)
 		any = any or reach > 0.0
-		var key := [reach, spacing]
+		var key := [reach, spacing, inner]
 		if _applied.get(layer_name) == key:
 			continue
 		_applied[layer_name] = key
-		_build_layer(layer_name, reach, spacing)
+		_build_layer(layer_name, reach, spacing, inner)
 	_last = Vector3.INF
 	set_process(any)
 
 
-func _build_layer(layer_name: String, reach: float, spacing: float) -> void:
+func _build_layer(layer_name: String, reach: float, spacing: float, inner: Vector2) -> void:
 	var layer: Dictionary = _layers[layer_name]
 	var spec: Dictionary = LAYERS[layer_name]
 	for old: GPUParticles3D in layer["cells"]:
@@ -234,7 +260,13 @@ func _build_layer(layer_name: String, reach: float, spacing: float) -> void:
 	place.set_shader_parameter("instance_rows", rows)
 	place.set_shader_parameter("instance_spacing", step)
 	place.set_shader_parameter("max_dist", reach)
-	(layer["draw"] as ShaderMaterial).set_shader_parameter("reach", reach)
+	place.set_shader_parameter("min_dist", inner.x)
+	var draw := layer["draw"] as ShaderMaterial
+	draw.set_shader_parameter("reach", reach)
+	if inner.y > 0.0:
+		draw.set_shader_parameter("fade_in_from", inner.x)
+		draw.set_shader_parameter("fade_in_to", inner.y)
+		draw.set_shader_parameter("widen_from", inner.x)
 	var heights: Vector2 = terrain.data.get_height_range()
 	var low := minf(heights.x, heights.y) + terrain.global_position.y
 	var high := maxf(heights.x, heights.y) + terrain.global_position.y

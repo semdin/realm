@@ -49,15 +49,19 @@ const PRESETS := {
 		# LOD0-only shadows appeared and vanished at 22 m
 		"vegetation_shadow_lod": 1,
 		# grass round the camera (GroundsGrass): the field layer's reach and
-		# spacing (m), the dense detail layer's by the camera, the wildflowers'
-		# reach; A/B on the Intel iGPU at 1600x900, 2026-12-03, all grass shown
-		# vs hidden over meadows: low 0.45-1.0 ms, medium 0.9-1.6 ms, high
-		# 0.8-2.7 ms (the iGPU's clocks swing; ~7-10 % of the frame on low)
+		# spacing (m), the dense detail layer's by the camera, the far layer's
+		# (taking over in the field's fade band), the wildflowers' reach;
+		# A/B on the Intel iGPU at 1600x900, 2026-12-03, all grass shown vs
+		# hidden over four views: low 0.33-0.49 ms, medium 0.57-1.15 ms, high
+		# 0.78-1.94 ms (the far layer adds 0.1-0.3 ms; the iGPU's clocks
+		# swing, so compare within one run)
 		"grass_reach": 20.0,
 		"grass_spacing": 0.68,
 		"grass_detail_reach": 7.5,
 		"grass_detail_spacing": 0.35,
-		"grass_flower_reach": 12.0,
+		"grass_far_reach": 40.0,
+		"grass_far_spacing": 1.4,
+		"grass_flower_reach": 24.0,
 		"small_plant_shadows": false,
 		"terrain_mesh_size": 32,
 		"particle_scale": 0.5,
@@ -84,7 +88,9 @@ const PRESETS := {
 		"grass_spacing": 0.55,
 		"grass_detail_reach": 10.0,
 		"grass_detail_spacing": 0.3,
-		"grass_flower_reach": 18.0,
+		"grass_far_reach": 60.0,
+		"grass_far_spacing": 1.3,
+		"grass_flower_reach": 32.0,
 		"small_plant_shadows": true,
 		"terrain_mesh_size": 48,
 		"particle_scale": 0.75,
@@ -111,7 +117,9 @@ const PRESETS := {
 		"grass_spacing": 0.48,
 		"grass_detail_reach": 12.0,
 		"grass_detail_spacing": 0.27,
-		"grass_flower_reach": 24.0,
+		"grass_far_reach": 80.0,
+		"grass_far_spacing": 1.2,
+		"grass_flower_reach": 40.0,
 		"small_plant_shadows": true,
 		"terrain_mesh_size": 48,
 		"particle_scale": 1.0,
