@@ -74,6 +74,35 @@ async fn connect(url: &str) -> AnyResult<Client> {
     Ok(client)
 }
 
+/// How long a request waits for a database that went away to come back
+/// (a PostgreSQL restart takes ~2 s), between tries.
+const RECONNECT_WAITS_MS: [u64; 6] = [0, 250, 500, 1000, 2000, 4000];
+
+/// A caller's connection made again when the database closed it. On
+/// 2026-12-03 an unattended security update (OpenSSL) restarted PostgreSQL;
+/// every caller kept its dead connection and each request failed with
+/// "connection closed" until the realm itself was restarted. If the
+/// database is still not back after the waits, the request fails as before
+/// and the next one tries again.
+async fn reconnect(client: &mut Client, url: &str, from: SocketAddr) {
+    if !client.is_closed() {
+        return;
+    }
+    let mut last = String::new();
+    for wait in RECONNECT_WAITS_MS {
+        tokio::time::sleep(Duration::from_millis(wait)).await;
+        match connect(url).await {
+            Ok(fresh) => {
+                *client = fresh;
+                println!("[persist] {from}: database connection made again");
+                return;
+            }
+            Err(e) => last = e.to_string(),
+        }
+    }
+    eprintln!("[persist] {from}: database still away: {last}");
+}
+
 async fn migrate(client: &mut Client) -> AnyResult<()> {
     client
         .batch_execute(
@@ -1055,6 +1084,7 @@ async fn serve(
     loop {
         while let Some(frame) = reader.next_frame()? {
             let msg = decode_msg(&frame)?;
+            reconnect(&mut client, &url, from).await;
             if let Some(reply) = answer(&mut client, msg, &metrics).await {
                 stream.write_all(&encode_reply(&reply)).await?;
             }
