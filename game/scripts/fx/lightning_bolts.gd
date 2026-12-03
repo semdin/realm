@@ -2,19 +2,26 @@ extends MultiMeshInstance3D
 class_name LightningBolts
 
 ## Bolts of lightning, drawn by the GPU (lightning.gdshader): each bolt is
-## one instance of a strip, its jagged path worked out in the vertex shader
-## from a strike seed, so a re-strike is one number per bolt and nothing is
-## rebuilt on the CPU. A bolt runs from `from` to `to` (or between two
-## Callables that return points, for a bolt riding something that moves),
-## wanders `jag` metres off the straight line, glows `width` metres wide,
-## is struck anew `hz` times a second (each strike flashing bright and
-## settling) and fades out over the end of its `life`. A `branch` frays out to
-## a free tip instead of landing. The node lives in world space at the origin
-## and frees itself when its last bolt is gone (unless `keep`).
+## one instance of a strip, the strike itself one of the bolts baked into
+## lightning_atlas.png (kinks, branches, twigs and glow), picked by a strike
+## seed and bent gently in the vertex shader, so a re-strike is one number
+## per bolt and nothing is rebuilt on the CPU. A bolt runs from `from` to `to`
+## (or between two Callables that return points, for a bolt riding something
+## that moves), its white-hot core `width` metres across, a soft halo `halo`
+## metres round it; each strike draws itself across from its start in
+## `lead` seconds, flashes and settles, and the bolt is struck anew `hz`
+## times a second until the end of its `life`, when its core thins and cools
+## to crimson as it fades. A `branch` frays out to a free tip instead of
+## landing. The node lives in world space at the origin and frees itself
+## when its last bolt is gone (unless `keep`).
 
 const SHADER := preload("res://assets/shaders/lightning.gdshader")
-const SEGMENTS := 32
+const ATLAS := "res://assets/vfx/tex/lightning_atlas.png"
+const SEGMENTS := 24
 const MAX_BOLTS := 48
+## The baked main channel's core half-width, as a share of the bolt's length
+## (lightning_atlas.py: 1.7 px of 512).
+const BAKED_HALF := 1.7 / 512.0
 
 static var _strip: ArrayMesh = null
 static var _materials: Dictionary = {}
@@ -55,23 +62,24 @@ func _ready() -> void:
 
 
 ## Adds a bolt; `from` / `to` are points or Callables returning points.
-## Options: width (0.18 m), jag (0.12 of its length), life (0.25 s), hz (20),
-## bright (1.0), branch (false), tint (white), delay (0 s).
+## Options: width (core, 0.04 m), halo (0 m: none), jag (bend, 0.04 of its
+## length), life (0.25 s), hz (20), bright (1.0), branch (false), delay
+## (0 s), lead (0.035 s to draw itself across; 0 at once).
 func strike(from: Variant, to: Variant, opts: Dictionary = {}) -> void:
 	if _bolts.size() >= MAX_BOLTS:
 		return
 	_bolts.append({
 		"from": from, "to": to,
-		"width": float(opts.get("width", 0.18)),
-		"jag": float(opts.get("jag", 0.12)),
+		"width": float(opts.get("width", 0.04)),
+		"halo": float(opts.get("halo", 0.0)),
+		"jag": float(opts.get("jag", 0.04)),
 		"life": float(opts.get("life", 0.25)),
 		"hz": float(opts.get("hz", 20.0)),
 		"bright": float(opts.get("bright", 1.0)),
 		"branch": bool(opts.get("branch", false)),
-		"tint": opts.get("tint", Color.WHITE),
+		"lead": float(opts.get("lead", 0.035)),
 		"born": _clock + float(opts.get("delay", 0.0)),
 		"next": -1.0, "seed": 0.0, "struck": 0.0,
-		"phase": randf() * TAU,
 	})
 
 
@@ -112,10 +120,13 @@ func _process(delta: float) -> void:
 			b["seed"] = float(randi() % 60000)
 			b["struck"] = _clock
 			b["next"] = _clock + randf_range(0.7, 1.3) / maxf(1.0, float(b["hz"]))
-		# each strike flashes and settles; the bolt fades out at its end
+		# each strike flashes and settles; the bolt fades out at its end, its
+		# core thinning and cooling as it goes
 		var since := _clock - float(b["struck"])
-		var flash := 0.6 + 0.4 * exp(-since * 40.0)
-		var fade := 1.0 - smoothstep(float(b["life"]) * 0.6, float(b["life"]), age)
+		var flash := 0.7 + 0.55 * exp(-since * 32.0)
+		var fade := 1.0 - smoothstep(float(b["life"]) * 0.55, float(b["life"]), age)
+		var lead := float(b["lead"])
+		var drawn := 1.0 if lead <= 0.0 else clampf(age / lead, 0.0, 1.0)
 		var dir := span / length
 		var side := dir.cross(Vector3.UP)
 		if side.length_squared() < 0.0001:
@@ -124,9 +135,10 @@ func _process(delta: float) -> void:
 		var up := side.cross(dir).normalized()
 		var jag := float(b["jag"]) * length
 		mm.set_instance_transform(shown, Transform3D(Basis(span, side * jag, up * jag), a))
-		var tint: Color = b["tint"]
-		mm.set_instance_color(shown, Color(tint.r, tint.g, tint.b, float(b["bright"]) * flash * fade))
-		mm.set_instance_custom_data(shown, Color(float(b["seed"]), float(b["width"]), float(b["phase"]), 1.0 if b["branch"] else 0.0))
+		mm.set_instance_color(shown, Color(sqrt(fade), 0.0, 0.0, float(b["bright"]) * flash * fade))
+		var core := float(b["width"]) * 0.5 / (BAKED_HALF * length) * (0.4 + 0.6 * fade)
+		mm.set_instance_custom_data(shown, Color(float(b["seed"]), clampf(core, 0.15, 6.0), float(b["halo"]),
+			drawn + (2.0 if b["branch"] else 0.0)))
 		shown += 1
 	mm.visible_instance_count = shown
 	if _bolts.is_empty() and not keep:
@@ -173,6 +185,7 @@ static func _material(colour: Color) -> ShaderMaterial:
 		return _materials[key]
 	var material := ShaderMaterial.new()
 	material.shader = SHADER
+	material.set_shader_parameter("atlas", SpellEffect.asset(ATLAS))
 	material.set_shader_parameter("glow_colour", colour)
 	_materials[key] = material
 	return material

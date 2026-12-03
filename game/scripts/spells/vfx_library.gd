@@ -106,12 +106,15 @@ const SPELLS := {
 	# dissolves there, embers curling off it. At the hit a short white flash
 	# throws a spray of embers that arc, bounce on the floor and cool from
 	# white through red to a dull glow, over a wisp of smoke.
-	# Stun Bolt: crimson lightning (ShockFX, lightning the GPU bends into
-	# shape) with the stage's own flash, sparks and light round it. Arcs
-	# crackle round the wand tip as it charges; the bolt is a lance of plasma
-	# with filaments coiling round it, crackles left hanging behind; the hit
-	# discharges into the ground all round the body and burns a Lichtenberg
-	# figure where the charge ran.
+	# Stun Bolt: crimson lightning (ShockFX: strikes baked into an atlas,
+	# re-struck on the GPU) with the stage's own flash, sparks and light round
+	# it, after the way the big Korean MMOs draw it - white-hot cores that
+	# burn out to white, the colour in the glow, a hit that whites out for a
+	# blink. Arcs crackle off the wand tip as it charges and pop as the bolt
+	# leaves; the bolt is a ball of lightning trailing a crackling lance; the
+	# hit flashes white with a lens streak, discharges into the ground all
+	# round the body in thick re-striking bolts, throws a ring of force over
+	# the ground and burns a Lichtenberg figure where the charge ran.
 	"stun_bolt": {
 		"colour": Color(1.0, 0.1, 0.08),
 		"curve": 0.04,
@@ -120,29 +123,48 @@ const SPELLS := {
 				{"kind": "custom", "by": "shock", "fx": "cast", "core": true, "life": 0.4},
 				{"kind": "particles", "embers": true, "core": true, "colour": true, "dir": "aim",
 					"amount": 22, "life": 0.6, "speed": [2.0, 7.0], "size": [0.007, 0.018], "spread": 35.0,
-					"gravity": 7.0, "drag": 2.5, "floor": true, "delay": 0.2},
-				{"kind": "light", "colour": true, "energy": 1.6, "range": 3.0, "life": 0.34},
+					"gravity": 7.0, "drag": 2.5, "floor": true, "delay": 0.26},
+				{"kind": "light", "colour": true, "energy": 1.8, "range": 3.2, "life": 0.36},
 			], "length": 0.4, "audio": "spell_stun_bolt_cast"},
+			# a ball of lightning: the electric orb in its corona and star
+			# (ShockFX), its lance and arcs, a streak of light behind it
 			"travel": {"layers": [
 				{"kind": "custom", "by": "shock", "fx": "flight", "core": true, "life": 0.0},
+				{"kind": "flipbook", "atlas": "vfx_energy_orb", "blend": "add", "core": true, "colour": true,
+					"size": 0.95, "life": 0.0, "loop": true, "roll": true},
+				{"kind": "ribbon", "tex": "vfx_energy_streak", "blend": "add", "core": true, "colour": true,
+					"width": 0.32, "length": 3.2, "life": 0.0},
 				{"kind": "particles", "embers": true, "core": true, "colour": true, "continuous": true,
 					"amount": 40, "life": 0.7, "speed": [0.2, 1.4], "size": [0.006, 0.016], "spread": 180.0,
 					"gravity": 2.5, "drag": 1.2, "turbulence": 5.0, "radius": 0.12, "energy": 0.9},
-				{"kind": "light", "colour": true, "energy": 2.0, "range": 4.5, "life": 0.0},
+				{"kind": "light", "colour": true, "energy": 2.6, "range": 5.0, "life": 0.0},
 			], "length": 0.0, "audio": "spell_stun_bolt_travel", "loop_audio": true},
+			# the discharge: a white flash and a lens streak, the bolts into
+			# the ground (ShockFX), a ring of force running out over the
+			# ground, sparks thrown and falling, soot rising off the burn
 			"impact": {"layers": [
 				{"kind": "custom", "by": "shock", "fx": "impact", "core": true, "life": 2.5},
-				{"kind": "sprite", "energy_shape": 0, "blend": "add", "core": true, "colour": "accent",
-					"size": 1.2, "life": 0.08, "fade": "out"},
+				{"kind": "flipbook", "atlas": "vfx_wand_flash", "blend": "add", "core": true,
+					"size": 2.6, "life": 0.16, "fit": true, "roll": true, "grow": [0.7, 1.25]},
 				{"kind": "sprite", "energy_shape": 0, "blend": "add", "core": true, "colour": true,
-					"size": 2.2, "life": 0.16, "fade": "out", "opacity": 0.75},
+					"size": 2.8, "life": 0.22, "fade": "out", "opacity": 0.8},
+				{"kind": "sprite", "tex": "vfx_star_flare", "blend": "add", "core": true, "colour": "accent",
+					"size": 3.0, "life": 0.12, "fade": "out", "grow": [1.0, 0.5]},
+				{"kind": "sprite", "tex": "vfx_energy_streak", "blend": "add", "core": true, "colour": true,
+					"size": 0.6, "stretch": 9.0, "life": 0.14, "fade": "out", "grow": [0.6, 1.1]},
+				{"kind": "flipbook", "atlas": "vfx_shockwave", "blend": "add", "core": true, "colour": true,
+					"flat": true, "lift": 0.12, "size": 3.4, "life": 0.42, "fit": true, "grow": [0.35, 1.25]},
+				{"kind": "flipbook", "atlas": "vfx_smoke_puff", "blend": "alpha", "core": true,
+					"colour": Color(0.16, 0.12, 0.12), "size": 2.4, "life": 1.5, "delay": 0.12, "fit": true,
+					"roll": true, "grow": [0.6, 1.5], "opacity": 0.42},
 				{"kind": "particles", "embers": true, "core": true, "colour": true, "dir": "back", "lift": 0.25,
-					"amount": 90, "life": 1.3, "speed": [1.8, 7.0], "size": [0.009, 0.026], "spread": 70.0,
+					"amount": 90, "life": 1.3, "speed": [2.2, 8.0], "size": [0.01, 0.028], "spread": 75.0,
 					"gravity": 9.0, "drag": 1.4, "floor": true, "bounce": 0.35, "radius": 0.1},
 				{"kind": "particles", "embers": true, "optional": true, "colour": true, "dir": "up",
 					"amount": 30, "life": 1.6, "speed": [0.4, 2.0], "size": [0.008, 0.02], "spread": 180.0,
 					"gravity": 1.2, "drag": 1.6, "turbulence": 4.0, "radius": 0.2, "energy": 0.8},
-				{"kind": "light", "core": true, "colour": true, "energy": 3.0, "range": 6.0, "life": 0.3, "flicker": true},
+				{"kind": "light", "core": true, "colour": "accent", "energy": 6.0, "range": 8.0, "life": 0.14},
+				{"kind": "light", "core": true, "colour": true, "energy": 2.2, "range": 5.5, "life": 0.36, "flicker": true},
 			], "length": 2.5, "audio": "spell_stun_bolt_impact"},
 			# While stunned the leftover charge drips off the body as the same
 			# sparks the hit threw, falling from the shoulders to the ground

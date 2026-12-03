@@ -165,6 +165,8 @@ func _build_layer(layer: Dictionary, colour: Color) -> Node3D:
 
 func _layer_colour(layer: Dictionary, colour: Color) -> Color:
 	var wanted: Variant = layer.get("colour", false)
+	if wanted is Color:
+		return wanted
 	if wanted is String and wanted == "accent":
 		return _accent
 	if bool(wanted):

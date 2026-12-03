@@ -42,8 +42,10 @@ void fragment() {
 	float fine = (1.0 - smoothstep(0.0, 0.018, abs(fine_n - 0.5))) * 0.3;
 	float flicker = 0.55 + 0.45 * hash11(strike + 11.0);
 	float rim = pow(1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0), 2.5);
-	float light = (vein * 0.22 + fine * 0.1) * flicker + rim * (0.3 + 0.25 * flicker) + burst * (0.35 + rim);
-	vec3 c = colour * light * 1.6 + hot * vein * flicker * 0.15;
+	// light on the body, not a coat of paint: the rim carries it, the veins
+	// only show in a flicker, and a discharge lights the rim up
+	float light = (vein * 0.08 + fine * 0.04) * flicker + rim * (0.16 + 0.16 * flicker) + burst * rim * 0.9;
+	vec3 c = colour * light * 1.4 + hot * rim * burst * 0.35;
 	ALBEDO = c;
 	ALPHA = clamp(light, 0.0, 1.0);
 }
