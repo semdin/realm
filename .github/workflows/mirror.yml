@@ -1,0 +1,44 @@
+name: mirror
+
+# One-off move: copies, byte for byte, the releases that installed launchers
+# still read (the live content indexes reference chunks of these versions)
+# from the source repository into this one. Deleted once it has run.
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  mirror:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    env:
+      GH_TOKEN: ${{ github.token }}
+      SRC: semdin/realm
+      DST: ${{ github.repository }}
+    steps:
+      - name: Copy the releases
+        run: |
+          set -eu
+          copy() {  # tag, latest (true/false), asset pattern
+            tag="$1"; latest="$2"; pattern="$3"
+            dir="$RUNNER_TEMP/assets/$tag"; mkdir -p "$dir"
+            gh release download "$tag" --repo "$SRC" --dir "$dir" --pattern "$pattern"
+            gh api "repos/$SRC/releases/tags/$tag" --jq .body > "$RUNNER_TEMP/notes.txt"
+            title="$(gh api "repos/$SRC/releases/tags/$tag" --jq .name)"
+            if gh release view "$tag" --repo "$DST" >/dev/null 2>&1; then
+              gh release delete "$tag" --repo "$DST" --yes --cleanup-tag
+            fi
+            gh release create "$tag" "$dir"/* --repo "$DST" --title "$title" \
+              --notes-file "$RUNNER_TEMP/notes.txt" --latest="$latest"
+            echo "$tag: $(ls "$dir" | wc -l) files, $(du -sh "$dir" | cut -f1)"
+            rm -rf "$dir"
+          }
+          for tag in v2.0.21 v2.0.22 v2.0.25 v2.0.26 v2.0.30 v2.0.31 v2.0.32 v2.0.33 \
+                     v2.0.34 v2.0.37 v2.0.38 v2.0.39 v2.0.42 v2.0.43 v2.0.44 v2.0.45 \
+                     v2.0.46 v2.0.48; do
+            copy "$tag" false 'chunks-*'
+          done
+          copy v2.0.50 true '*'
